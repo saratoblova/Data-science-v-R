@@ -34,3 +34,5 @@ Kód nebol spustený (z prostredia, kde vznikol, nebol prístup na Eurostat ani 
 - v `projekt.qmd` tabuľka veľkosti vzorky – musí byť aspoň 100 pozorovaní. Ak HICP CP0722 chýba pre niektoré krajiny, zníži to vzorku.
 
 Miesta označené *(doplniť)* v `projekt.qmd` sú zistenia a interpretácie, ktoré treba napísať až podľa skutočných výsledkov.
+
+nvusidfhgfuishv
