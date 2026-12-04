@@ -1,0 +1,61 @@
+---
+title: "Čo ženie prechod na elektromobily"
+subtitle: "Ktoré faktory vysvetľujú podiel nových elektromobilov v krajinách EÚ?"
+author:
+  - "Viktória Mráziková"
+  - "Sára Toblová"
+date: today
+lang: sk
+format:
+  html:
+    embed-resources: true
+    toc: true
+    toc-expand: true
+    toc-location: left
+    number-sections: true
+    code-fold: true
+    code-summary: "Zobraziť kód"
+    theme: flatly
+execute:
+  warning: false
+  message: false
+---
+  
+```{r}
+#| label: setup
+# nainštalujeme balíky
+library(tidyverse)   # dplyr (na spracovávanie dát), ggplot2 (tvorí grafy), tidyr (odstraňuje riadky s chýbajúcimi hodnotam), readr (načítanie súborov) ...
+library(glmnet)      # LASSO (výber dôležitých premenných, vyradenie nepodstatných), ridge (to isté len zníži hodnoty nepodstatných k 0)
+library(knitr)       # kable() pre formátovanie tabuliek
+library(scales)      # formátovanie osí (percentá, čísla)
+
+theme_set(theme_minimal(base_size = 12))   # nadstavíme jednotný vzhľad grafov
+
+# načítame snímky dát z R/Data.R
+data_all <- read_csv(file.path("data", "ev_data.csv"), show_col_types = FALSE)
+zdroje   <- readRDS(file.path("data", "zdroje.rds"))
+datum_stiahnutia <- zdroje$datum
+```
+
+# Otázka a teoretické východiská
+
+**Používateľ:** Ministerstvo hospodárstva SR, ktoré rozhoduje o podpore elektromobility a potrebuje vedieť, ktoré faktory najviac ovplyvňujú rozhodnutie ľudí kúpiť si elektromobil.
+
+**Hlavná otázka:** Aké faktory ovplyvňujú, aký podiel nových áut predaných v krajinách EÚ tvoria čisto elektrické autá?
+  
+  **Doterajšie poznatky:**
+  
+  - *Difúzia inovácií (Rogers, 1962).* Novú technológiu najprv prijímajú inovátori a skorí osvojitelia, ktorí sú spravidla bohatší. Podiel adopcie v čase rastie po S‑krivke: keď ho prekročí niekoľko percent, šíri sa napodobňovaním. Preto očakávame silnú závislosť od príjmu a od minuloročného podielu (zrelosť trhu).
+- *Cenová elasticita a substitúcia.* Elektromobil a auto so spaľovacím motorom sú substitúty. Drahšia elektrina zvyšuje prevádzkové náklady elektromobilu (záporná krížová väzba), drahšie palivá naopak zvyšujú náklady spaľovacieho auta (kladná krížová elasticita dopytu po elektromobiloch).
+
+**Hypotézy.**
+  
+  | | Hypotéza | Premenná | Očakávané znamienko |
+  |---|---|---|---|
+  | H1 | Vyššie príjmy zvyšujú podiel predaných elektromobilov. | HDP na obyvateľa v PPS (log) | + |
+  | H2 | Drahšia elektrina podiel predaných elektromobilov znižuje. | cena elektriny pre domácnosti, EUR/kWh | − |
+  | H3 | Rast cien pohonných hmôt podiel predaných elektromobilov zvyšuje. | medziročná zmena HICP CP0722, % | + | 
+  
+  - PPS (Purchasing Power Standards – štandardy kúpnej sily): umelá menová jednotka, ktorú používa Eurostat na to, aby sa dali objektívne porovnávať cenové hladiny a reálna kúpna sila medzi rôznymi krajinami
+  - HICP (Harmonised Index of Consumer Prices – harmonizovaný index spotrebiteľských cien): oficiálny európsky ukazovateľ inflácie, ktorý sleduje, ako sa menia ceny tovarov a služieb pre domácnosti v krajinách EÚ
+  - CP0722: konkrétna kategória v tomto indexe, ktorá zahŕňa palivá a mazivá pre osobné dopravné prostriedky (teda v praxi hlavne benzín a naftu na čerpacích staniciach)
