@@ -186,3 +186,109 @@ data_all |>
 ```
 
 *Zistenie:* Podiel nových elektromobilov (BEV) rastie vo väčšine krajín najmä od obdobia okolo roku 2019–2020 a krivky majú nábeh po S-krivke v súlade s Rogersovou teóriou difúzie inovácií. Nórsko (NO) je výrazná odľahlá hodnota ďaleko pred ostatnými krajinami. Začína už okolo 5–10 % a v roku 2025 sa blíži k ~95 %, zatiaľ čo Dánsko (DK) prudko vystrelilo nad ~65 % a Holandsko (NL) sa drží okolo ~40 %. Slovensko (SK) rastie veľmi pomaly a v roku 2025 zostáva nízko pod 10 % (podobne ako viaceré ďalšie krajiny v spodnej časti grafu).
+
+```{r}
+#| label: graf2-rozdelenie
+eu |>
+  summarise(
+    median_bev  = median(podiel_bev),
+    priemer_bev = mean(podiel_bev),
+    .by = rok
+  ) |>
+  ggplot(aes(x = factor(rok))) +
+  geom_col(aes(y = median_bev, fill = "Medián"), alpha = 0.85) +
+  geom_point(aes(y = priemer_bev, colour = "Priemer"), size = 2.5) +
+  geom_line(aes(y = priemer_bev, group = 1, colour = "Priemer"), linewidth = 0.8) +
+  scale_fill_manual(values = c("Medián" = "steelblue")) +
+  scale_colour_manual(values = c("Priemer" = "firebrick")) +
+  labs(
+    title = "Medián (modrý) a priemer (červený) podielu BEV v EÚ27",
+    x = "Rok",
+    y = "Podiel BEV na nových autách (%)",
+    fill = "",
+    colour = ""
+  )
+```
+
+*Zistenie:* Medián aj priemer podielu BEV v krajinách EÚ27 začínali v rokoch 2014–2017 takmer na nule a výraznejšie začali rásť od roku 2020. Priemer (červená čiara) je v každom roku citeľne vyšší než medián (modré stĺpce) a rozdiel medzi nimi sa postupne zväčšuje. Kým v roku 2025 dosahuje typická krajina (medián) zhruba 10 %, priemer EÚ27 je až okolo 18 %. Potvrdzuje to pravostranné zošikmenie dát, kde niekoľko vyspelých trhov výrazne ťahá priemer nahor. Zaujímavým detailom je aj mierny pokles mediánu v roku 2024 (z ~9 % na ~7 %) pri súčasnom raste priemeru na 15 %, čo naznačuje dočasné spomalenie v časti krajín EÚ, kým lídri ďalej rástli.
+
+```{r}
+#| label: graf3-prijem
+#| fig-cap: "H1: Vyššie príjmy zvyšujú podiel predaných elektromobilov."
+posledny_rok <- max(eu$rok)
+
+eu |>
+  filter(rok == posledny_rok) |>
+  mutate(skupina = case_when(
+    geo == "SK" ~ "Slovensko",
+    geo %in% c("DK", "LU", "IE") ~ "Odľahlé",
+    TRUE ~ "Ostatné"
+  )) |>
+  ggplot(aes(hdp_pps, podiel_bev, label = geo, colour = skupina)) +
+  geom_smooth(method = "lm", se = TRUE, colour = "grey40", fill = "grey85") +
+  geom_point(size = 2, alpha = 0.8) +
+  geom_text(size = 2.5, vjust = -0.6, show.legend = FALSE) +
+  scale_colour_manual(values = c(
+    "Slovensko" = "firebrick",
+    "Odľahlé" = "steelblue",
+    "Ostatné" = "grey30"
+  )) +
+  scale_x_log10(labels = label_number(big.mark = " ")) +
+  labs(
+    title = paste("Príjem a podiel BEV (rok", posledny_rok, ")"),
+    x = "HDP na obyvateľa (PPS, log mierka)",
+    y = "Podiel BEV (%)",
+    colour = ""
+  )
+```
+
+*Zistenie:* Graf potvrdzuje hypotézu H1 – medzi HDP na obyvateľa (v PPS) a podielom nových elektromobilov (BEV) je v roku 2025 zreteľný kladný vzťah (stúpajúca regresná priamka): krajiny s nižším príjmom na obyvateľa (napr. BG, EL, LV, SK, HR, RO, HU, PL, CZ) majú podiel BEV nízko (zväčša pod 10 %), zatiaľ čo bohatšie štáty dosahujú podstatne vyššie podiely. Zároveň vidno výrazné odchýlky od priamky, ktoré ukazujú, že samotný príjem nevysvetľuje všetko – napríklad Dánsko (DK) má s podielom okolo 67 % výrazne viac elektromobilov, než by zodpovedalo len jeho HDP (podobne nad trendom sú NL, FI, MT, SE, BE či PT), kým Írsko (IE) a Luxembursko (LU) majú pri extrémne vysokom HDP na obyvateľa relatívne mierny podiel BEV (okolo 18 % a 26 %), čo čiastočne súvisí aj so štatistickým skreslením ich HDP na obyvateľa.
+
+```{r}
+#| label: graf4-elektrina
+#| fig-cap: "H2: cena elektriny a podiel BEV"
+# Graf 4: vzťah ceny elektriny a podielu BEV, farba = rok
+ggplot(eu, aes(cena_elektriny, podiel_bev, colour = rok)) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "lm", colour = "black", se = FALSE) +
+  scale_colour_viridis_c() +
+  labs(title = "Vzťah ceny elektriny a podielu BEV je slabý a mieša sa s časom",
+       x = "Cena elektriny pre domácnosti (EUR/kWh, s daňami)",
+       y = "Podiel BEV (%)", colour = "Rok")
+```
+
+*Zistenie:* (doplniť – pozor, v rokoch 2022–2023 rástla cena elektriny aj podiel BEV naraz, takže jednoduchá korelácia môže byť kladná; preto v modeli kontrolujeme čas.)
+
+```{r}
+#| label: graf5-palivo
+#| fig-cap: "H3: rast cien palív a podiel BEV"
+# Graf 5: medziročný rast cien palív vs. podiel BEV
+ggplot(eu, aes(rast_ceny_paliva, podiel_bev)) +
+  geom_point(alpha = 0.6, colour = "darkorange") +
+  geom_smooth(method = "lm", colour = "black") +
+  labs(title = "Rok s drahšími palivami nemusí hneď priniesť viac elektromobilov",
+       x = "Medziročná zmena cien palív (HICP CP0722, %)", y = "Podiel BEV (%)")
+```
+
+*Zistenie:* DOPÍSAŤ
+
+```{r}
+#| label: graf6-lag
+#| fig-cap: "Zrelosť trhu: minuloročný podiel predpovedá tohtoročný"
+# Graf 6: podiel BEV vs. minuloročný podiel (zrelosť trhu)
+ggplot(eu, aes(podiel_bev_lag, podiel_bev)) +
+  geom_abline(linetype = "dashed", colour = "grey50") +   # čiara "bez zmeny"
+  geom_point(alpha = 0.6) +
+  labs(title = "Tohtoročný podiel BEV je takmer vždy nad minuloročným",
+       x = "Podiel BEV v minulom roku (%)", y = "Podiel BEV tento rok (%)")
+```
+
+*Zistenie:* DOPÍSAŤ
+
+```{r}
+#| label: korelacie
+# Korelačná matica premenných modelu
+eu |> select(all_of(premenne_modelu), trend) |> cor() |> round(2) |> kable()
+```
+
+**Závery z EDA pre výber modelu.** DOPÍSAŤ!!!
