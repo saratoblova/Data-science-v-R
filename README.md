@@ -17,22 +17,8 @@
 
 ## Poradie spustenia
 
-1. `source("R/01_stiahnutie_dat.R")` – raz, s internetom. Uloží `data/ev_data_<dátum>.csv`, `data/ev_data.csv`, `data/zdroje.rds`.
-2. Render `projekt.qmd` – uloží aj `data/vysledky.rds`.
-3. Render `dashboard.qmd` – číta iba `data/vysledky.rds`.
+1. `source("R/Data.R")` – raz, s internetom. Uloží `data/ev_data_<dátum>.csv`, `data/ev_data.csv`, `data/zdroje.rds`.
+2. Render `Kod.qmd` – uloží aj `data/vysledky.rds`.
+3. Render `Dashboard.qmd` – číta iba `data/vysledky.rds`.
 
-Potrebné balíky (nainštalovať mimo dokumentov): `eurostat`, `tidyverse`, `glmnet`, `knitr`, `scales`, `broom`.
-
-## Čo treba po prvom spustení skontrolovať
-
-Kód nebol spustený (z prostredia, kde vznikol, nebol prístup na Eurostat ani k R). Pri prvom spustení skontrolujte výpisy v konzole:
-
-- `distinct(auta_raw, mot_nrg)` – či existujú kódy `TOTAL`, `ELC`, `ELC_PET_PI`, `ELC_DIE_PI`.
-- `distinct(elek_raw, nrg_cons/tax/currency)` – či existujú `KWH2500-4999`, `I_TAX`, `EUR`.
-- tabuľka `pred` – rozsah rokov a počet krajín v každom datasete.
-- výpis `search_eurostat("recharging")` – či existuje dataset nabíjacích bodov a od ktorého roku (možnosť A pre H3).
-- v `projekt.qmd` tabuľka veľkosti vzorky – musí byť aspoň 100 pozorovaní. Ak HICP CP0722 chýba pre niektoré krajiny, zníži to vzorku.
-
-Miesta označené *(doplniť)* v `projekt.qmd` sú zistenia a interpretácie, ktoré treba napísať až podľa skutočných výsledkov.
-
-nvusidfhgfuishv
+Potrebné balíky: `eurostat`, `tidyverse`, `glmnet`, `knitr`, `scales`, `broom`.
