@@ -59,3 +59,130 @@ datum_stiahnutia <- zdroje$datum
   - PPS (Purchasing Power Standards – štandardy kúpnej sily): umelá menová jednotka, ktorú používa Eurostat na to, aby sa dali objektívne porovnávať cenové hladiny a reálna kúpna sila medzi rôznymi krajinami
   - HICP (Harmonised Index of Consumer Prices – harmonizovaný index spotrebiteľských cien): oficiálny európsky ukazovateľ inflácie, ktorý sleduje, ako sa menia ceny tovarov a služieb pre domácnosti v krajinách EÚ
   - CP0722: konkrétna kategória v tomto indexe, ktorá zahŕňa palivá a mazivá pre osobné dopravné prostriedky (teda v praxi hlavne benzín a naftu na čerpacích staniciach)
+  
+  # Dáta z API
+
+Všetky dáta pochádzajú z **Eurostat API** cez balík `eurostat`. Sťahovanie robí samostatný skript `R/Data.R`, ktorý uloží snímku `data/ev_data_<dátum>.csv`. Táto správa pracuje iba so snímkou, takže sa vyrenderuje aj bez internetu.
+
+| Kód | Obsah | Výber | Frekvencia |
+  |---|---|---|---|
+  | `road_eqr_carpda` | nové osobné autá podľa pohonu | `unit = NR`, `mot_nrg` = TOTAL, ELC, ELC_PET_PI, ELC_DIE_PI | ročne |
+  | `nrg_pc_204` | ceny elektriny pre domácnosti | pásmo DC (2 500–4 999 kWh), všetky dane, EUR/kWh | polročne → ročný priemer |
+  | `nama_10_pc` | HDP na obyvateľa | `B1GQ`, `CP_PPS_EU27_2020_HAB` | ročne |
+  | `prc_hicp_aind` | HICP – palivá a mazivá | `coicop = CP0722`, `INX_A_AVG` (2015 = 100) | ročne |
+  
+  **Dátum stiahnutia:** `r format(datum_stiahnutia, "%d. %m. %Y")`.
+
+```{r}
+#| label: stiahnutie
+#| eval: false
+source(file.path("R", "Data.R"))
+```
+
+ - spojenie prebieha cez kľúč **geo + rok** 
+ - prvé tri datasety sa spájajú cez `inner_join` (v spoločnej tabuľke ostanú iba tie kombinácie geo + rok, ktoré existujú vo všetkých spájaných tabuľkách naraz)
+ - index palív cez `left_join`, aby jeho chýbanie nevyradilo krajinu (doplní sa NA)
+
+# Upratanie
+
+## Kontrola kľúčov pred spojením a po ňom
+
+```{r}
+#| label: kluce
+# pred spojením: počet riadkov, krajín, rozsah rokov a duplicitné kľúče v každom zdroji
+kable(zdroje$kontrola_pred, caption = "Kľúče (geo, rok) pred spojením")
+
+# po spojení: rovnaká kontrola na spojenej tabuľke
+data_all |>
+  summarise(riadky = n(), krajiny = n_distinct(geo),
+            rok_od = min(rok), rok_do = max(rok),
+            duplicitne_kluce = sum(duplicated(paste(geo, rok)))) |>
+  kable(caption = "Kľúče po spojení")
+```
+
+```{r}
+#| label: chybajuce-krajiny
+# Ktoré krajiny vypadli pri spojení (sú v autách, ale nie v spojenej tabuľke)?
+setdiff(unique(zdroje$auta$geo), unique(data_all$geo))
+```
+
+## Typy stĺpcov a tidy formát
+
+Každý riadok je jedna krajina v jednom roku, každý stĺpec jedna premenná. `geo` je text (kód krajiny), `rok` celé číslo, ostatné premenné sú čísla.
+
+```{r}
+#| label: typy
+glimpse(data_all)   # kontrola typov stĺpcov
+```
+
+## Chýbajúce hodnoty
+
+```{r}
+#| label: na
+# Počet chýbajúcich hodnôt v každom stĺpci
+data_all |>
+  summarise(across(everything(), ~ sum(is.na(.x)))) |>
+  pivot_longer(everything(), names_to = "premenna", values_to = "chyba") |>
+  filter(chyba > 0) |>
+  kable(caption = "Chýbajúce hodnoty podľa premennej")
+
+# Kde chýbajú: krajiny s chýbajúcim podielom BEV
+data_all |> filter(is.na(podiel_bev)) |> count(geo, name = "rokov_bez_BEV") |> kable()
+```
+
+*Interpretácia:* 
+Chýbajúce hodnoty v premenných modelu sú minimálne. 
+Cieľová premenná `podiel_bev` (spolu s `nove_bev`) chýba iba v 4 pozorovaniach, pričom všetky sa týkajú výlučne Islandu (IS). 
+Najčastejšie chýba `podiel_phev` (135 pozorovaní), túto premennú však v modeloch nepoužívame. 
+Riadky s chýbajúcou cieľovou premennou (aj prvý rok každej krajiny bez minuloročnej hodnoty `podiel_bev_lag`) odstraňujeme `drop_na`, lebo hodnotu cieľovej premennej nemožno spoľahlivo doplniť. Island zároveň nepatrí do hlavnej vzorky EÚ27.
+
+## Výber vzorky: EÚ27 a Nórsko
+
+Hlavná analýza beží na **EÚ27**, lebo otázka sa týka EÚ a Nórsko má extrémny podiel (okolo 90 % v posledných rokoch). Výsledok s Nórskom ukazujeme ako kontrolu citlivosti v kapitole 5.
+
+```{r}
+#| label: vzorka
+# minuloročný podiel BEV v tej istej krajine (lag v rámci krajiny)
+data_all <- data_all |>
+  arrange(geo, rok) |>
+  group_by(geo) |>
+  mutate(podiel_bev_lag = lag(podiel_bev)) |>
+  ungroup() |>
+  mutate(log_hdp = log(hdp_pps),        # logaritmus príjmu (klesajúci výnos)
+         trend   = rok - min(rok))      # časový trend
+
+premenne_modelu <- c("podiel_bev", "podiel_bev_lag", "log_hdp",
+                     "cena_elektriny", "rast_ceny_paliva")
+
+# hlavná vzorka EÚ27
+eu <- data_all |> filter(eu27) |> drop_na(all_of(premenne_modelu))
+# vzorka s Nórskom (kontrola citlivosti)
+eu_no <- data_all |> filter(eu27 | geo == "NO") |> drop_na(all_of(premenne_modelu))
+
+tibble(vzorka = c("EÚ27", "EÚ27 + Nórsko"),
+       pozorovania = c(nrow(eu), nrow(eu_no)),
+       krajiny = c(n_distinct(eu$geo), n_distinct(eu_no$geo)),
+       roky = c(paste(range(eu$rok), collapse = "–"),
+                paste(range(eu_no$rok), collapse = "–"))) |>
+  kable(caption = "Veľkosť vzorky po uprataní (minimum je 100 pozorovaní)")
+```
+*Interpretácia:* Pripravili sme modelové premenné (minuloročný podiel BEV `podiel_bev_lag`, logaritmus HDP a časový trend), vyčistili neúplné riadky v kľúčových premenných a vytvorili dve vzorky: hlavnú pre EÚ27 a kontrolnú EÚ27 + Nórsko. Po uprataní máme v hlavnej vzorke EÚ27 spolu 324 pozorovaní za 27 krajín v rokoch 2014–2025 (a pri pridaní Nórska 336 pozorovaní za 28 krajín v rovnakom období). Oba súbory výrazne presahujú minimum 100 pozorovaní a Nórsko pridáva 12 pozorovaní navyše na kontrolu citlivosti.
+
+
+# EDA
+
+```{r}
+#| label: graf1-vyvoj
+#| fig-cap: "Podiel BEV rastie od roku 2020 vo väčšine krajín prudko"
+# vývoj podielu BEV v čase, každá krajina jedna čiara, Nórsko zvýraznené
+data_all |>
+  filter(eu27 | geo == "NO") |>
+  ggplot(aes(rok, podiel_bev, group = geo)) +
+  geom_line(colour = "grey70") +
+  geom_line(data = \(d) filter(d, geo %in% c("NO", "SK", "DK", "NL")),
+            aes(colour = geo), linewidth = 1) +
+  labs(title = "Podiel elektromobilov rastie po S-krivke, Nórsko je ďaleko vpredu",
+       x = "Rok", y = "Podiel BEV na nových autách (%)", colour = "Krajina")
+```
+
+*Zistenie:* Podiel nových elektromobilov (BEV) rastie vo väčšine krajín najmä od obdobia okolo roku 2019–2020 a krivky majú nábeh po S-krivke v súlade s Rogersovou teóriou difúzie inovácií. Nórsko (NO) je výrazná odľahlá hodnota ďaleko pred ostatnými krajinami. Začína už okolo 5–10 % a v roku 2025 sa blíži k ~95 %, zatiaľ čo Dánsko (DK) prudko vystrelilo nad ~65 % a Holandsko (NL) sa drží okolo ~40 %. Slovensko (SK) rastie veľmi pomaly a v roku 2025 zostáva nízko pod 10 % (podobne ako viaceré ďalšie krajiny v spodnej časti grafu).
