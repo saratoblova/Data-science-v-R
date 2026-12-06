@@ -115,7 +115,7 @@ zdroje$kontrola_pred |>
 
 ## Počet pozorovaní
 
-Po spojení má tabuľka `r nrow(data_all)` riadkov (krajina-rokov) za `r n_distinct(data_all$geo)` krajín. Po uprataní (odstránenie riadkov s chýbajúcimi hodnotami a prvého roku každej krajiny, ktorý nemá minuloročný podiel) ostane v hlavnej vzorke **EÚ27 324 pozorovaní** za 27 krajín v rokoch 2014–2025 (podrobne v časti Výber vzorky). To je viac ako požadované minimum 100 pozorovaní.
+Po spojení má tabuľka `r nrow(data_all)` riadkov (krajina-rokov) za `r n_distinct(data_all$geo)` krajín. Po uprataní (odstránení riadkov s chýbajúcimi hodnotami a prvého roku každej krajiny, ktorý nemá minuloročný podiel) dostaneme hlavnú vzorku **EÚ27** (presný počet pozorovaní a rozsah rokov uvádzame v časti *Výber vzorky*), čo vysoko prevyšuje požadované minimum 100 pozorovaní.
  
 # Upratanie
  
@@ -200,7 +200,7 @@ tibble(vzorka = c("EÚ27", "EÚ27 + Nórsko"),
                 paste(range(eu_no$rok), collapse = "–"))) |>
   kable(caption = "Veľkosť vzorky po uprataní (minimum je 100 pozorovaní)")
 ```
-*Interpretácia:* Pripravili sme modelové premenné (minuloročný podiel BEV `podiel_bev_lag`, logaritmus HDP a časový trend), vyčistili neúplné riadky v kľúčových premenných a vytvorili dve vzorky: hlavnú pre EÚ27 a kontrolnú EÚ27 + Nórsko. Po uprataní máme v hlavnej vzorke EÚ27 spolu 324 pozorovaní za 27 krajín v rokoch 2014–2025 (a pri pridaní Nórska 336 pozorovaní za 28 krajín v rovnakom období). Oba súbory výrazne presahujú minimum 100 pozorovaní a Nórsko pridáva 12 pozorovaní navyše na kontrolu citlivosti.
+*Interpretácia:* Pripravili sme modelové premenné (minuloročný podiel BEV `podiel_bev_lag`, logaritmus HDP a časový trend), vyčistili neúplné riadky v kľúčových premenných a vytvorili dve vzorky: hlavnú pre EÚ27 a kontrolnú EÚ27 + Nórsko. Po uprataní máme v hlavnej vzorke EÚ27 spolu **`r nrow(eu)` pozorovaní** za **`r n_distinct(eu$geo)` krajín** v rokoch **`r paste(range(eu$rok), collapse = "–")`** (a pri pridaní Nórska **`r nrow(eu_no)` pozorovaní** za **`r n_distinct(eu_no$geo)` krajín** v období **`r paste(range(eu_no$rok), collapse = "–")`**). Oba súbory výrazne presahujú minimum 100 pozorovaní a Nórsko pridáva **`r nrow(eu_no) - nrow(eu)` pozorovaní** navyše na kontrolu citlivosti.
  
  
 # EDA
@@ -276,7 +276,7 @@ eu |>
   )
 ```
  
-*Zistenie:* Graf potvrdzuje hypotézu H1 – medzi HDP na obyvateľa (v PPS) a podielom nových elektromobilov (BEV) je v roku 2025 zreteľný kladný vzťah (stúpajúca regresná priamka): krajiny s nižším príjmom na obyvateľa (napr. BG, EL, LV, SK, HR, RO, HU, PL, CZ) majú podiel BEV nízko (zväčša pod 10 %), zatiaľ čo bohatšie štáty dosahujú podstatne vyššie podiely. Zároveň vidno výrazné odchýlky od priamky, ktoré ukazujú, že samotný príjem nevysvetľuje všetko – napríklad Dánsko (DK) má s podielom okolo 67 % výrazne viac elektromobilov, než by zodpovedalo len jeho HDP (podobne nad trendom sú NL, FI, MT, SE, BE či PT), kým Írsko (IE) a Luxembursko (LU) majú pri extrémne vysokom HDP na obyvateľa relatívne mierny podiel BEV (okolo 18 % a 26 %), čo čiastočne súvisí aj so štatistickým skreslením ich HDP na obyvateľa.
+*Zistenie:* Graf potvrdzuje hypotézu H1 – medzi HDP na obyvateľa (v PPS) a podielom nových elektromobilov (BEV) je v roku `r posledny_rok` zreteľný kladný vzťah (stúpajúca regresná priamka): krajiny s nižším príjmom na obyvateľa (napr. BG, EL, LV, SK, HR, RO, HU, PL, CZ) majú podiel BEV nízko (zväčša pod 10 %), zatiaľ čo bohatšie štáty dosahujú podstatne vyššie podiely. Zároveň vidno výrazné odchýlky od priamky, ktoré ukazujú, že samotný príjem nevysvetľuje všetko – napríklad Dánsko (DK) má s podielom okolo 67 % výrazne viac elektromobilov, než by zodpovedalo len jeho HDP (podobne nad trendom sú NL, FI, MT, SE, BE či PT), kým Írsko (IE) a Luxembursko (LU) majú pri extrémne vysokom HDP na obyvateľa relatívne mierny podiel BEV (okolo 18 % a 26 %), čo čiastočne súvisí aj so štatistickým skreslením ich HDP na obyvateľa.
  
 ```{r}
 #| label: graf4-elektrina
@@ -334,6 +334,3 @@ eu |> select(all_of(premenne_modelu), trend) |> cor() |> round(2) |> kable()
 * **Výrazná heterogenita a šikmé rozdelenie:** rozdelenie je silno pravostranne zošikmené, priemer ťahajú nahor vyspelé trhy (napr. DK, NL) a Nórsko je extrémnou odľahlou hodnotou – preto má zmysel overiť citlivosť na vzorke s Nórskom a sledovať metriky citlivé na väčšie chyby (RMSE) popri MAE.
 * **Príjem vs. cenové premenné:** HDP na obyvateľa (PPS) má jasný kladný vzťah s adopciou BEV, zatiaľ čo pri cene elektriny a medziročnej zmene cien palív je priamy vzťah slabý alebo skreslený časovým trendom; modely preto musia kontrolovať čas (`trend`) a zohľadniť možné interakcie či nepodstatné premenné.
 * **Potreba regularizácie a správneho delenia:** keďže pracujeme s panelovými dátami v čase a širším okruhom premenných (vrátane nelinearity a interakcie), je vhodné použiť chronologické delenie na tréning a test a porovnať lineárne modely s regularizovaným modelom (LASSO s krížovou validáciou) proti naivným základom.
- 
- 
- 
