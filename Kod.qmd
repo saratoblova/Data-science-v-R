@@ -371,8 +371,8 @@ pred_naiv_last <- test$podiel_bev_lag
 pred_naiv_mean <- rep(mean(train$podiel_bev), nrow(test))
 
 rbind(
-  "Naivný: posledná hodnota" = metriky(test$podiel_bev, pred_naiv_last),
-  "Naivný: priemer"          = metriky(test$podiel_bev, pred_naiv_mean)
+  "Naivný model: posledná hodnota" = metriky(test$podiel_bev, pred_naiv_last),
+  "Naivný model: priemer"          = metriky(test$podiel_bev, pred_naiv_mean)
 ) |>
   as_tibble(rownames = "model") |>
   kable(digits = 2, caption = "Presnosť naivných modelov na testovacej vzorke v percentuálnych bodoch")
@@ -485,13 +485,13 @@ pred_lasso <- lasso_test$.pred   # vektor predikcií, ide do porovnania a grafu
 V tejto časti porovnávame predikčnú presnosť všetkých doterajších modelov na testovacej vzorke (roky 2022–2025) a vizuálne overujeme, ako blízko sa predikcie dostávajú k skutočnému podielu BEV:
 
 * **Tabuľka chýb na teste (v p. b.):** porovnáva metriky **RMSE** (hlavná metrika, citlivejšia na veľké odchýlky) a **MAE** (priemerná absolútna chyba) naprieč naivnými základmi, lineárnymi modelmi (`Lineárny H`, `Lineárny P`) a regularizovaným modelom `LASSO`.
-* **Porovnávací graf (skutočné vs. predikované hodnoty):** zobrazuje tri najpresnejšie prístupy (`LASSO`, `Lineárny P` a `Naivný: posledná hodnota`) voči ideálnej diagonále (`y = x`, prerušovaná čiara) – čím bližšie sú body k diagonále, tým presnejšia je predikcia.
+* **Porovnávací graf (skutočné vs. predikované hodnoty):** zobrazuje tri najpresnejšie prístupy (`LASSO`, `Lineárny P` a `Naivný model: posledná hodnota`) voči ideálnej diagonále (`y = x`, prerušovaná čiara) – čím bližšie sú body k diagonále, tým presnejšia je predikcia.
  
 ```{r}
 #| label: porovnanie
 porovnanie <- rbind(
-  "Naivný: posledná hodnota" = metriky(test$podiel_bev, pred_naiv_last),
-  "Naivný: priemer"          = metriky(test$podiel_bev, pred_naiv_mean),
+  "Naivný model: posledná hodnota" = metriky(test$podiel_bev, pred_naiv_last),
+  "Naivný model: priemer"          = metriky(test$podiel_bev, pred_naiv_mean),
   "Lineárny H (hypotézy)"    = metriky(test$podiel_bev, pred_lm_h),
   "Lineárny P (+ zrelosť)"   = metriky(test$podiel_bev, pred_lm_p),
   "LASSO (lambda.1se)"       = metriky(test$podiel_bev, pred_lasso)
@@ -506,7 +506,7 @@ kable(porovnanie, digits = 2, caption = "Chyby na testovacej vzorke (p. b.)")
 predikcie <- test |>
   select(geo, rok, podiel_bev) |>
   mutate(`Lineárny P` = pred_lm_p, LASSO = pred_lasso,
-         `Naivný: posledná hodnota` = pred_naiv_last) |>
+         `Naivný model: posledná hodnota` = pred_naiv_last) |>
   pivot_longer(-c(geo, rok, podiel_bev), names_to = "model", values_to = "predikcia")
  
 ggplot(predikcie, aes(podiel_bev, predikcia)) +
@@ -551,17 +551,53 @@ saveRDS(list(
  
 # Interpretácia a odporúčanie
 
-***Odpoveď na otázku:*** Podiel nových elektromobilov (BEV) v krajinách EÚ poháňa predovšetkým **vlastná dynamika trhu (zotrvačnosť a S-krivka adopcie)** v kombinácii s **dlhodobejšou ekonomickou silou krajiny (príjmom)** a **všeobecným časovým trendom**, zatiaľ čo krátkodobé výkyvy cien elektriny alebo medziročný rast cien palív nemajú v hlavnej vzorke EÚ27 spoľahlivý priamy účinok. Trh zároveň vykazuje silné rozdiely medzi krajinami (medián ťahajú nižšie trhy ako Slovensko, priemer dvíhajú lídri ako Dánsko či Holandsko a Nórsko predstavuje extrémnu odľahlú hodnotu).
+## Odpoveď na výskumnú otázku
 
-***Overenie hypotéz*** (podľa modelu H a kontroly s Nórskom):
+Podiel nových elektromobilov (BEV) v krajinách EÚ vysvetľujú najmä tri veci:
 
-- H1 (príjem, +): **potvrdená** – v modeli H na tréningovej vzorke má `log_hdp` štatisticky významný kladný koeficient **2,331** ($p < 0{,}001$) a kladný vzťah potvrdzuje aj graf príjmu a podielu BEV aj kontrola citlivosti (kde sa odhad po pridaní Nórska zvyšuje z **7,238** na **15,752**).
-- H2 (elektrina, −): **nepotvrdená v základnej vzorke EÚ27** – v modeli H je koeficient premennej `cena_elektriny` **1,372** a štatisticky nevýznamný ($p = 0{,}729$), pričom v EDA ide o zdanlivý časový vzťah; záporný smer (**−18,941**, $p = 0{,}058$) sa objaví až po pridaní extrémneho Nórska (`EÚ27 + NO`).
-- H3 (palivá, +): **nepotvrdená** – v modeli H má `rast_ceny_paliva` koeficient **0,021** a nie je štatisticky významný ($p = 0{,}358$); ani v EDA ani v kontrole s Nórskom (**−0,065** v EÚ27, **−0,053** v EÚ27 + NO) sa okamžitý kladný vplyv rastu cien palív na podiel BEV nepotvrdil.
+1. **Doterajší vývoj trhu.** Krajina, kde je už veľa elektromobilov, ich má aj ďalší rok viac. Adopcia sleduje S-krivku: najprv pomalý rast, potom rýchle zrýchlenie, keď sa z elektromobilov stane bežná vec.
+2. **Ekonomická sila krajiny.** Bohatšie krajiny (vyšší HDP na obyvateľa) majú vyšší podiel BEV.
+3. **Spoločný časový trend.** Podiel rastie vo všetkých krajinách naraz, napríklad vďaka technológii, novým modelom a pravidlám EÚ.
 
-***Prognostická schopnosť:*** Na testovacej vzorke (roky 2022–2025) dosahuje najnižšiu chybu naivný základ **posledná hodnota** (**RMSE = 5,06 p. b.**, **MAE = 3,49 p. b.**), tesne za ním nasleduje **Lineárny model P** (**RMSE = 5,48 p. b.**, **MAE = 3,99 p. b.**), kým **LASSO** (**RMSE = 9,25 p. b.**), **Lineárny model H** (**RMSE = 13,94 p. b.**) aj **naivný priemer** (**RMSE = 17,52 p. b.**) zaostávajú. Žiadny zo štatistických modelov teda neprekonal naivnú poslednú hodnotu v RMSE, čo potvrdzuje, že podiel BEV sa šíri najmä kumulatívnou dynamikou trhu (S-krivkou) a minuloročný podiel nesie väčšinu krátkodobej predikčnej informácie.
+Krátkodobé zmeny cien elektriny ani medziročný rast cien palív v krajinách EÚ27 spoľahlivý vplyv nemajú.
 
-***Odporúčanie pre ministerstvo:*** Namiesto spoliehania sa na to, že drahší benzín alebo nafta automaticky privedú motoristov k elektromobilom, by Ministerstvo hospodárstva SR malo podporovať **dlhodobé predpoklady adopcie a znižovanie bariér vstupu na trh** (napr. cielenú podporu dostupnosti cenovo rozumnejších modelov a rozvoj nabíjacej infraštruktúry, aby sa trh vôbec dostal do strmšej fázy S-krivky), keďže príjem a zotrvačnosť trhu zohrávajú kľúčovú úlohu a Slovensko zatiaľ zostáva výrazne pod európskym priemerom.
+Krajiny sa navzájom veľmi líšia. Medián sťahujú nadol menšie trhy ako Slovensko, priemer dvíhajú lídri ako Dánsko a Holandsko. Nórsko je extrémny prípad, preto ho máme len v kontrole citlivosti.
+
+## Čo sme zistili o hypotézach
+
+Hypotézy sme overovali **vysvetľujúcim modelom H** (lineárna regresia na tréningových rokoch) a **kontrolou citlivosti**, v ktorej sme vzorku EÚ27 rozšírili o Nórsko.
+
+| Hypotéza | Očakávanie | Výsledok | Prečo |
+|---|---|---|---|
+| H1: príjem | vyšší HDP → vyšší podiel BEV | **potvrdená** | koeficient `log_hdp` = 2,331, *p* < 0,001; kladný vzťah ukazuje aj graf a drží sa aj po pridaní Nórska (7,238 → 15,752) |
+| H2: cena elektriny | drahšia elektrina → nižší podiel BEV | **nepotvrdená** | koeficient = 1,372, *p* = 0,729; záporný vzťah (−18,941, *p* = 0,058) sa objaví až s Nórskom, čiže ho spôsobuje jedna odľahlá krajina |
+| H3: rast cien palív | drahšie palivá → vyšší podiel BEV | **nepotvrdená** | koeficient = 0,021, *p* = 0,358; v kontrole citlivosti je dokonca mierne záporný (−0,065 v EÚ27, −0,053 s Nórskom) |
+
+**Ako to čítať:** Príjem je jediný z testovaných faktorov, ktorý má stabilný a významný vplyv. Vzťah medzi cenou elektriny a podielom BEV, ktorý vidno v EDA, je zdanlivý: obe premenné v čase rástli, no jedna nespôsobuje druhú.
+
+## Ako dobre vieme predpovedať budúcnosť
+
+Modely sme natrénovali na starších rokoch a otestovali na rokoch **2022–2025**, ktoré nevideli. Chybu meriame v percentuálnych bodoch (p. b.).
+
+| Model | RMSE | MAE |
+|---|---|---|
+| Naivný model: posledná hodnota | **5,06** | **3,49** |
+| Lineárny model P | 5,48 | 3,99 |
+| LASSO | 9,25 | – |
+| Lineárny model H | 13,94 | – |
+| Naivný model: priemer | 17,52 | – |
+
+Najlepšie predpovedá najjednoduchší odhad: „tento rok bude podiel taký ako minulý rok“. Žiadny štatistický model ho neprekonal. Lineárny model P, ktorý obsahuje minuloročný podiel, je hneď za ním.
+
+**Prečo je to dôležité:** Výsledok potvrdzuje, že o podiele BEV rozhoduje najmä to, kde trh už je. Minuloročný podiel nesie väčšinu informácie pre krátkodobú predpoveď. Ekonomické premenné pomáhajú vysvetliť rozdiely medzi krajinami, no predpoveď na ďalší rok výrazne nezlepšia.
+
+## Odporúčanie pre Ministerstvo hospodárstva SR
+
+Slovensko je výrazne pod priemerom EÚ a stále na začiatku S-krivky. Naše výsledky ukazujú, že **drahší benzín alebo nafta motoristov k elektromobilom samy nepresunú.** Ministerstvo by sa preto malo zamerať na to, aby sa trh dostal do fázy rýchleho rastu:
+
+- **podporiť dostupnosť cenovo rozumnejších elektromobilov**, keďže príjem patrí medzi kľúčové faktory a nižšie ceny vozidiel znižujú vstupnú bariéru,
+- **rozvíjať nabíjaciu infraštruktúru**, aby elektromobil bol praktickou voľbou aj mimo veľkých miest,
+- **plánovať podporu dlhodobo a predvídateľne**, pretože adopcia sa sama posilňuje: čím viac elektromobilov jazdí, tým rýchlejšie pribúdajú ďalšie.
  
 # Rozdelenie práce
  
