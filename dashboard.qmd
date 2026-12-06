@@ -324,9 +324,9 @@ v$koef_h |>
 ```
 
 ::: {.card title="***Odpoveď pre ministerstvo***"}
-Podiel elektromobilov rastie hlavne **vlastnou dynamikou** (S‑krivka, minuloročný podiel) a **s príjmom**. Ceny elektriny ani pohonných hmôt po zohľadnení príjmu a času podiel BEV preukázateľne neovplyvňujú.
+Podiel nových elektromobilov v EÚ rastie najmä *vďaka doterajšiemu vývoju trhu*. Kde je už elektromobilov veľa, pribúdajú rýchlejšie (S-krivka). Vyšší podiel majú aj *krajiny s vyšším príjmom*. Ceny elektriny ani palív ho po zohľadnení príjmu a času preukázateľne neovplyvňujú. Na testovacích rokoch 2022 až 2025 predpovedala podiel najpresnejšie jednoducho minuloročná hodnota.
 
-**Odporúčanie:** podporu zamerať na to, čo urýchľuje rozbeh trhu (dostupnosť elektromobilov pre domácnosti s nižším príjmom, napr. cielené dotácie a nabíjanie), nie na samotné ceny energií.
+*Odporúčanie:* Slovensko je výrazne pod priemerom EÚ a stále na začiatku S-krivky. Podporu treba zamerať na rozbeh trhu: cenovo dostupné elektromobily (cielené dotácie pre domácnosti s nižším príjmom) a hustejšiu nabíjaciu sieť. Spoliehať sa na to, že drahšie palivá motoristov presvedčia samy, nestačí.
 
 Zdroj: Eurostat, dáta stiahnuté `{r} format(v$datum, "%d. %m. %Y")`.
 :::
