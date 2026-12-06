@@ -609,13 +609,23 @@ Slovensko je výrazne pod priemerom EÚ a stále na začiatku S-krivky. Naše v�
  
 | Člen | Vedie časti | Podieľa sa na | Commity (počet) |
 |---|---|---|---|
-| Sára Toblová | sťahovanie dát, 1–4 (otázka a teoretické východiská, dáta, upratanie, EDA) | dashboard | DOPLNIŤ (git shortlog -sn) |
-| Viktória Mráziková | 5–6 (modely, interpretácia), dashboard | EDA | DOPLNIŤ (git shortlog -sn) |
+| Sára Toblová | sťahovanie dát, 1–4 (otázka a teoretické východiská, dáta, upratanie, EDA) | dashboard | 7 (+ 2 skúšky githubu) |
+| Viktória Mráziková | 5–7 (modely, interpretácia), dashboard | EDA | 6 (+1 skúška github) |
 
 # Git
 
 Výstup príkazu `git log --oneline` spusteného v termináli tesne pred odovzdaním:
 
 ```{.text}
-(sem vložte výstup príkazu git log --oneline tesne pred odovzdaním)
+52f6345 (HEAD -> main) Merge branch 'main' of https://github.com/saratoblova/Data-science-v-R
+4aba0a5 (origin/main, origin/HEAD) final
+9b87cd4 dashboard final
+50ea7e9 finálny súbor
+317c171 interpretácia
+23b9edd dashboard
+21d3b52 úpravy textu
+84408bb modely a predikcie
+eb33d6e mini úpravy
+e07e407 dokončenie grafov a doupravovanie 2. kapitoly
+c66321f Skoro dokončené EDA, treba dopísať závery a zistenia
 ```
