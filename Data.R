@@ -4,38 +4,39 @@
 # Spúšťa sa RAZ (potrebuje internet). projekt.qmd a dashboard.qmd potom
 # pracujú len so snímkou v priečinku data/, takže sa vyrenderujú aj offline.
 #
-# Spustenie z koreňového priečinka projektu:  source("R/01_stiahnutie_dat.R")
+# Spustenie z koreňového priečinka projektu:  source("R/Data.R")
 
 # =============================================================================
+
+
 #stiahneme si potrebné knižnice (prípadne nainštalujeme v Packages > Install)
 
-library(eurostat)   # prístup k Eurostat API
-library(dplyr)      # manipulácia s dátami
-library(tidyr)      # pivot_wider / pivot_longer
-library(readr)      # zápis CSV
+library(eurostat) # prístup k Eurostat API
+library(dplyr) # manipulácia s dátami
+library(tidyr) # pivot_wider / pivot_longer
+library(readr) # zápis CSV
 
-dir.create("data", showWarnings = FALSE)   # priečinok na snímky (relatívna cesta)
-datum_stiahnutia <- Sys.Date()             # dátum stiahnutia ide do názvu súboru
+dir.create("data", showWarnings = FALSE)# priečinok na databázy
+datum_stiahnutia <- Sys.Date()   # dátum stiahnutia ide do názvu súboru
 
-# Krajiny: EÚ27 + Nórsko, Island, Švajčiarsko (EFTA ako porovnanie).
-# Pozor: Eurostat používa kód EL pre Grécko (nie GR).
+
 eu27  <- eurostat::eu_countries$code
-krajiny <- c(eu27, "NO", "IS", "CH")
+krajiny <- c(eu27, "NO", "IS", "CH") # krajiny EÚ27 + Nórsko, Island, Švajčiarsko (EL pre Grécko, nie GR)
 
-# Pomocná funkcia na sťahovanie: staršie verzie balíka eurostat volajú stĺpec
-# s časom "time", novšie "TIME_PERIOD". Premenujeme ho vždy na TIME_PERIOD,
-# aby zvyšok skriptu fungoval v oboch verziách.
+# riešenie problému s verziami balíka eurostat (niekde "time" niekde "TIME_PERIOD", premenili sme všeko na "TIME_PERIOD"), ak tam nie je ani jedno, vyhodí chybu
 stiahni <- function(kod, ...) {
   d <- get_eurostat(kod, time_format = "raw", cache = FALSE, ...)
   if ("time" %in% names(d) && !"TIME_PERIOD" %in% names(d)) {
     d <- rename(d, TIME_PERIOD = time)
   }
-  stopifnot("TIME_PERIOD" %in% names(d))   # ak nie je ani jeden, zastav s chybou
+  stopifnot("TIME_PERIOD" %in% names(d))   # zastaví a vyhodí chybu
   d
 }
 
-# Pomocná funkcia: zo stĺpca TIME_PERIOD (dátum alebo text "2023-S1") vyberie rok
+# zo stĺpca TIME_PERIOD vyberie iba rok
 na_rok <- function(x) as.integer(substr(as.character(x), 1, 4))
+
+
 
 # -----------------------------------------------------------------------------
 # 1) Nové osobné autá podľa druhu pohonu (road_eqr_carpda)
@@ -101,7 +102,7 @@ hdp <- hdp_raw |>
   select(geo, rok, hdp_pps = values)
 
 # -----------------------------------------------------------------------------
-# 3b) H3: ceny pohonných hmôt — HICP, ročný priemer indexu (prc_hicp_aind)
+# 4) H3: ceny pohonných hmôt — HICP, ročný priemer indexu (prc_hicp_aind)
 #     CP0722 = palivá a mazivá pre osobné dopravné prostriedky; index 2015 = 100.
 #     Index meria ZMENU ceny v krajine, nie absolútnu výšku -> v modeli
 #     používame medziročnú zmenu v % (rast_ceny_paliva).
@@ -119,17 +120,7 @@ palivo <- palivo_raw |>
   ungroup()
 
 # -----------------------------------------------------------------------------
-# 3c) VOLITEĽNÉ: experimentálne údaje o nabíjacích bodoch (Eurostat)
-#     Kód datasetu nie je overený -> najprv ho vyhľadáme. Ak sa nič nenájde,
-#     skript pokračuje bez neho (H3 sa testuje cez ceny palív).
-# -----------------------------------------------------------------------------
-nabijanie_hladanie <- tryCatch(search_eurostat("recharging"), error = function(e) NULL)
-print(nabijanie_hladanie, width = Inf)   # názov, kód a roky začiatku/konca
-# Ak výpis ukáže vhodný dataset, doplňte jeho kód sem a pozrite si pokrytie:
-# nab <- stiahni("<KOD>"); nab |> count(geo); range(nab$TIME_PERIOD)
-
-# -----------------------------------------------------------------------------
-# 4) Kontrola kľúčov PRED spojením: musia byť unikátne (geo, rok)
+# 5) Kontrola kľúčov PRED spojením: musia byť unikátne (geo, rok)
 # -----------------------------------------------------------------------------
 kontrola_klucov <- function(d, meno) {
   dupl <- d |> count(geo, rok) |> filter(n > 1) |> nrow()
@@ -148,7 +139,8 @@ print(anti_join(distinct(auta, geo), distinct(elek, geo), by = "geo"))
 print(anti_join(distinct(auta, geo), distinct(hdp,  geo), by = "geo"))
 
 # -----------------------------------------------------------------------------
-# 5) Spojenie: inner_join = len krajina-roky, ktoré majú všetky tri zdroje
+# 6) Spojenie: inner_join = len krajina-roky, ktoré majú autá, elektrinu aj HDP;
+#    palivá cez left_join (chýbajúci index krajinu nevyradí)
 # -----------------------------------------------------------------------------
 data_ev <- auta |>
   inner_join(elek, by = c("geo", "rok")) |>
@@ -164,13 +156,13 @@ print(po)
 stopifnot(po$duplicitne_kluce == 0)
 
 # -----------------------------------------------------------------------------
-# 6) Uloženie snímky: CSV s dátumom (odovzdáva sa) + kópie surových dát (.rds)
+# 7) Uloženie snímky: CSV s dátumom (archív) + stály názov pre projekt.qmd + zdroje
 # -----------------------------------------------------------------------------
 write_csv(data_ev, file.path("data", paste0("ev_data_", datum_stiahnutia, ".csv")))
-write_csv(data_ev, file.path("data", "ev_data.csv"))          # stabilný názov pre .qmd
-saveRDS(list(auta = auta, elek = elek, hdp = hdp, palivo = palivo, kontrola_pred = pred,
-             datum = datum_stiahnutia),
-        file.path("data", "zdroje.rds"))                       # pre kontrolu kľúčov v správe
+write_csv(data_ev, file.path("data", "ev_data.csv"))   # stály názov, ktorý načítava projekt.qmd a dashboard.qmd
+saveRDS(list(auta = auta, elek = elek, hdp = hdp, palivo = palivo,
+             kontrola_pred = pred, datum = datum_stiahnutia),
+        file.path("data", "zdroje.rds"))                # pre kontrolu kľúčov a dátum v správe
 
 message("Snímka uložená: ", nrow(data_ev), " riadkov, ",
         n_distinct(data_ev$geo), " krajín, roky ",
