@@ -1,6 +1,10 @@
 ---
 title: "Čo ženie prechod na elektromobily v EÚ"
 lang: sk
+execute:
+  echo: false
+  message: false   # bez hlášok typu `geom_smooth() using formula` v kartách
+  warning: false
 format:
   dashboard:
     embed-resources: true
@@ -168,7 +172,8 @@ format:
 
 ```{r}
 #| label: setup
-
+#| include: false
+# načítanie balíkov a uložených snímok z data/ (nič sa nesťahuje ani neprepočítava)
 library(tidyverse)
 library(knitr)
 library(DT)
@@ -324,9 +329,9 @@ v$koef_h |>
 ```
 
 ::: {.card title="***Odpoveď pre ministerstvo***"}
-Podiel nových elektromobilov v EÚ rastie najmä *vďaka doterajšiemu vývoju trhu*. Kde je už elektromobilov veľa, pribúdajú rýchlejšie (S-krivka). Vyšší podiel majú aj *krajiny s vyšším príjmom*. Ceny elektriny ani palív ho po zohľadnení príjmu a času preukázateľne neovplyvňujú. Na testovacích rokoch 2022 až 2025 predpovedala podiel najpresnejšie jednoducho minuloročná hodnota.
+Podiel nových elektromobilov v EÚ rastie najmä **vďaka doterajšiemu vývoju trhu**. Kde je už elektromobilov veľa, pribúdajú rýchlejšie (S-krivka). Vyšší podiel majú aj **krajiny s vyšším príjmom**. Ceny elektriny ani palív ho po zohľadnení príjmu a času preukázateľne neovplyvňujú. Na testovacích rokoch 2022 až 2025 predpovedala podiel najpresnejšie jednoducho minuloročná hodnota.
 
-*Odporúčanie:* Slovensko je výrazne pod priemerom EÚ a stále na začiatku S-krivky. Podporu treba zamerať na rozbeh trhu: cenovo dostupné elektromobily (cielené dotácie pre domácnosti s nižším príjmom) a hustejšiu nabíjaciu sieť. Spoliehať sa na to, že drahšie palivá motoristov presvedčia samy, nestačí.
+**Odporúčanie:** Slovensko je výrazne pod priemerom EÚ a stále na začiatku S-krivky. Podporu treba zamerať na rozbeh trhu: cenovo dostupné elektromobily (cielené dotácie pre domácnosti s nižším príjmom) a hustejšiu nabíjaciu sieť. Spoliehať sa na to, že drahšie palivá motoristov presvedčia samy, nestačí.
 
 Zdroj: Eurostat, dáta stiahnuté `{r} format(v$datum, "%d. %m. %Y")`.
 :::
@@ -362,7 +367,7 @@ v$porovnanie |>
 ### Row {height=35%}
 
 ::: {.card .model-text title="***Čo model hovorí***"}
-Modely sme trénovali na rokoch do `{r} v$rok_rezu` a testovali na neskorších rokoch, ktoré nevideli. **Naivné základy** vychádzajú len z minuloročného podielu alebo historického priemeru, **Lineárny H** skúša len ekonomické faktory a čas, kým **Lineárny P** a **LASSO** pridávajú zotrvačnosť trhu (minuloročný podiel).
+Modely sme trénovali na rokoch do `{r} v$rok_rezu` a testovali na neskorších rokoch, ktoré nevideli. **Naivné základy** vychádzajú len z minuloročného podielu alebo historického priemeru, **Lineárny H** skúša len ekonomické faktory a čas, kým **Lineárny P** a **LASSO (pravidlo 1 SE)** pridávajú zotrvačnosť trhu (minuloročný podiel).
 
 Najmenšiu chybu má **`{r} najlepsi$model`** (RMSE `{r} cislo(najlepsi$RMSE, 2)` p. b.). Keďže zložitejšie modely ho v RMSE neprekonali, trh sa šíri hlavne vlastnou dynamikou (S‑krivkou) a ceny energií predikciu nezlepšujú. Tento výsledok nepoužívame na ďalšie prognózy, ale ako **dôkaz pre ministerstvo**, že kľúčom je rozbehnutie trhu, nie čakanie na zmenu cien palív.
 :::
@@ -370,7 +375,7 @@ Najmenšiu chybu má **`{r} najlepsi$model`** (RMSE `{r} cislo(najlepsi$RMSE, 2)
 ## Column {width=60%}
 
 ```{r}
-#| title: "***Modely s minuloročným podielom sledujú skutočnosť tesne, LASSO pri vysokých podieloch podhodnocuje***"
+#| title: "***Minuloročná hodnota a Lineárny P sledujú skutočnosť tesne, LASSO pri podieloch nad 25 % podhodnocuje***"
 g_modely <- ggplot(v$predikcie, aes(podiel_bev, predikcia)) +
   geom_abline(linetype = "dashed") +   # diagonála: predikcia = skutočnosť
   geom_point(alpha = 0.6, colour = "steelblue") +
@@ -378,4 +383,4 @@ g_modely <- ggplot(v$predikcie, aes(podiel_bev, predikcia)) +
   labs(x = "Skutočný podiel BEV (%)", y = "Predikovaný podiel BEV (%)") +
   theme_minimal()
 responzivny(g_modely)
-```
+```
