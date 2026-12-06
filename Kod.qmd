@@ -334,3 +334,280 @@ eu |> select(all_of(premenne_modelu), trend) |> cor() |> round(2) |> kable()
 * **Výrazná heterogenita a šikmé rozdelenie:** rozdelenie je silno pravostranne zošikmené, priemer ťahajú nahor vyspelé trhy (napr. DK, NL) a Nórsko je extrémnou odľahlou hodnotou – preto má zmysel overiť citlivosť na vzorke s Nórskom a sledovať metriky citlivé na väčšie chyby (RMSE) popri MAE.
 * **Príjem vs. cenové premenné:** HDP na obyvateľa (PPS) má jasný kladný vzťah s adopciou BEV, zatiaľ čo pri cene elektriny a medziročnej zmene cien palív je priamy vzťah slabý alebo skreslený časovým trendom; modely preto musia kontrolovať čas (`trend`) a zohľadniť možné interakcie či nepodstatné premenné.
 * **Potreba regularizácie a správneho delenia:** keďže pracujeme s panelovými dátami v čase a širším okruhom premenných (vrátane nelinearity a interakcie), je vhodné použiť chronologické delenie na tréning a test a porovnať lineárne modely s regularizovaným modelom (LASSO s krížovou validáciou) proti naivným základom.
+
+
+
+# Modely a predikcia
+ 
+**Metrika zvolená vopred:** RMSE (v percentuálnych bodoch podielu BEV), doplnková MAE.
+ 
+**Rozdelenie vzorky:** Keďže ide o časový rad, vzorku delíme podľa času: tréning = roky do 2021, test = roky 2022 a neskôr. Model tak predpovedá „budúcnosť“, ktorú nevidel. (Náhodné rozdelenie by bolo príliš optimistické.)
+ 
+```{r}
+#| label: split
+set.seed(2026)   # pre úplnosť; samotné rozdelenie podľa rokov je deterministické
+rok_rezu <- 2021
+train <- eu |> filter(rok <= rok_rezu)
+test  <- eu |> filter(rok >  rok_rezu)
+tibble(vzorka = c("tréning", "test"), pozorovania = c(nrow(train), nrow(test))) |> kable()
+ 
+# pomocná funkcia na metriky
+metriky <- function(skutocne, predikcia) {
+  c(RMSE = sqrt(mean((skutocne - predikcia)^2)), MAE = mean(abs(skutocne - predikcia)))
+}
+```
+ 
+
+## Naivný základ
+
+1. **Posledná hodnota:** predpokladá, že tohtoročný podiel BEV sa rovná minuloročnému (`podiel_bev_lag`).
+2. **Historický priemer:** pre všetky krajiny v testovacej vzorke (roky 2022–2025) predpovedá konštantný priemer tréningovej vzorky (roky do 2021).
+
+```{r}
+#| label: naivny
+# n. z. 1: posledná hodnota (tohtoročný podiel = minuloročný)
+pred_naiv_last <- test$podiel_bev_lag
+# n. z. 2: priemer tréningovej vzorky
+pred_naiv_mean <- rep(mean(train$podiel_bev), nrow(test))
+
+rbind(
+  "Naivný model: posledná hodnota" = metriky(test$podiel_bev, pred_naiv_last),
+  "Naivný model: priemer"          = metriky(test$podiel_bev, pred_naiv_mean)
+) |>
+  as_tibble(rownames = "model") |>
+  kable(digits = 2, caption = "Presnosť naivných modelov na testovacej vzorke v percentuálnych bodoch")
+
+```
+*Zistenie:* Na testovacej vzorke (roky 2022–2025) dosahuje naivný model (posledná hodnota) výrazne nižšiu chybu (RMSE = 5,06 percentuálnych bodov, MAE = 3,49 p. b.) než naivný model (priemer) (RMSE = 17,52 p. b., MAE = 12,35 p. b.). Keďže podiel BEV po roku 2021 ďalej rástol, historický priemer z rokov do 2021 silne podhodnocuje novšie obdobie, kým minuloročný podiel je oveľa presnejším, no stále len základným odhadom (najmä pri prudkých skokoch v niektorých krajinách rastie RMSE vyššie než MAE). Práve RMSE = 5,06 p. b. je hlavná latka, ktorú by mali prekonať lineárne a LASSO modely.
+
+
+## Lineárna regresia – overenie hypotéz
+ 
+Na tréningovej vzorke (roky do 2021 vrátane) odhadujeme metódou najmenších štvorcov dva lineárne regresné modely:
+
+* **Model H (vysvetľujúci):** obsahuje iba premenné testujúce hypotézy H1–H3 spolu s lineárnym časovým trendom (`log_hdp`, `cena_elektriny`, `rast_ceny_paliva`, `trend`), aby sme oddelili čistý vplyv príjmu a cien energií od všeobecného rastu trhu v čase.
+* **Model P (predikčný):** rozširuje Model H o minuloročný podiel elektromobilov (`podiel_bev_lag`), ktorý zachytáva zrelosť trhu a zotrvačnosť adopcie (difúziu inovácií v čase) s cieľom dosiahnuť čo najvyššiu presnosť predikcie.
+ 
+```{r}
+#| label: lm
+# Vysvetľujúci model na hypotézy (H1–H3) s časovým trendom
+lm_h <- lm(podiel_bev ~ log_hdp + cena_elektriny + rast_ceny_paliva + trend, data = train)
+# Predikčný model: + zrelosť trhu (minuloročný podiel)
+lm_p <- lm(podiel_bev ~ podiel_bev_lag + log_hdp + cena_elektriny + rast_ceny_paliva + trend,
+           data = train)
+ 
+# Koeficienty s 95 % intervalmi spoľahlivosti
+bind_rows(H = broom::tidy(lm_h, conf.int = TRUE),
+          P = broom::tidy(lm_p, conf.int = TRUE), .id = "model") |>
+  mutate(across(where(is.numeric), ~ round(.x, 3))) |>
+  kable(caption = "Koeficienty lineárnych modelov (tréningová vzorka)")
+ 
+pred_lm_h <- predict(lm_h, newdata = test)
+pred_lm_p <- predict(lm_p, newdata = test)
+```
+ 
+*Zistenie:* Vysvetľujúci **Model H** potvrdzuje **hypotézu H1** – vyšší príjem na obyvateľa (`log_hdp` = 2,331; $p < 0{,}001$) a časový trend (`trend` = 0,698; $p < 0{,}001$) štatisticky významne zvyšujú podiel BEV. Naopak, hypotézy **H2** (cena elektriny, $p = 0{,}729$) a **H3** (rast cien palív, $p = 0{,}358$) sa po kontrole príjmu a času nepotvrdili. V predikčnom **Modeli P** preberá hlavnú úlohu minuloročný podiel (`podiel_bev_lag` = 1,323; $p < 0{,}001$), ktorý v sebe už zachytáva doterajšiu zrelosť trhu aj vplyv príjmových rozdielov.
+
+## Regularizovaný model: LASSO s 10-násobnou krížovou validáciou
+
+Aby sme zistili, ktoré premenné majú skutočnú výpovednú hodnotu a predišli preučeniu modelu, odhadujeme regularizovaný model **LASSO** (`mixture = 1`). Nasledujúci výstup ukazuje priebeh jeho ladenia a výberu premenných:
+
+* **Kandidátne premenné:** okrem základných faktorov pridávame aj štvorec minuloročného podielu (`podiel_bev_lag2`, zachytávajúci nelinearitu S-krivky) a interakciu príjmu s cenou elektriny (`hdp_x_elektrina`); všetky prediktory sú vopred štandardizované.
+* **Ladenie penalizácie (graf):** pomocou **10-násobnej krížovej validácie** na tréningovej vzorke testujeme 30 rôznych síl penalizácie (`0,001` až `10`). Graf ukazuje, ako sa mení priemerná chyba predikcie (`MAE` a `RMSE`) podľa toho, ako prísne model trestá zložitosť (os *x* – *Amount of Regularization*).
+* **Výber finálneho modelu:** z testovaných hodnôt vyberáme úspornejšiu penalizáciu podľa pravidla jednej štandardnej chyby (`select_by_one_std_err`), ktorá zachová dobrú presnosť, no zjednoduší model tým, že koeficienty menej dôležitých premenných stlačí presne na nulu (tabuľka koeficientov nižšie).
+ 
+```{r}
+#| label: lasso
+# nové stĺpce: štvorec lagu (tvar S-krivky) a interakcia príjem × cena elektriny.
+# kód nevie vo vzorci I() ani ":", preto ich vytvoríme vopred cez mutate().
+train_lasso <- train |>
+  mutate(podiel_bev_lag2 = podiel_bev_lag^2,
+         hdp_x_elektrina = log_hdp * cena_elektriny)
+test_lasso <- test |>
+  mutate(podiel_bev_lag2 = podiel_bev_lag^2,
+         hdp_x_elektrina = log_hdp * cena_elektriny)
+ 
+# závislá premenná a kandidátne prediktory, štandardizácia (LASSO ju potrebuje)
+lasso_recept <- recipe(podiel_bev ~ podiel_bev_lag + podiel_bev_lag2 + log_hdp +
+                         cena_elektriny + rast_ceny_paliva + trend + hdp_x_elektrina,
+                       data = train_lasso) |>
+  step_normalize(all_numeric_predictors())   # priemer 0, smerodajná odchýlka 1
+ 
+# špecifikácia modelu: LASSO (mixture = 1), penalizácia sa bude ladiť
+lasso_tune_spec <- linear_reg(penalty = tune(), mixture = 1) |>
+  set_engine("glmnet")
+ 
+# Workflow = kód + model
+lasso_tune_wf <- workflow() |>
+  add_recipe(lasso_recept) |>
+  add_model(lasso_tune_spec)
+ 
+# 10-násobná krížová validácia na tréningových dátach a mriežka penalizácií
+set.seed(2026)   # zloženia sa vyberajú náhodne
+lasso_folds <- vfold_cv(train_lasso, v = 10)
+lasso_grid  <- grid_regular(penalty(range = c(-3, 1)), levels = 30)   # 30 hodnôt od 0,001 do 10
+ 
+# ladenie: každá penalizácia × 10 zložení
+lasso_res <- tune_grid(
+  lasso_tune_wf,
+  resamples = lasso_folds,
+  grid = lasso_grid,
+  metrics = metric_set(rmse, mae)
+)
+autoplot(lasso_res)   # chyba z krížovej validácie podľa penalizácie
+ 
+# výber penalizácie: najlepšia a podľa pravidla jednej štandardnej chyby
+lasso_best <- select_best(lasso_res, metric = "rmse")
+lasso_1se  <- select_by_one_std_err(lasso_res, desc(penalty), metric = "rmse")
+lasso_best$penalty; lasso_1se$penalty
+ 
+# finálny model (pravidlo 1 SE = jednoduchší model) odhadnutý na celom tréningu
+lasso_wf  <- finalize_workflow(lasso_tune_wf, lasso_1se)
+lasso_fit <- fit(lasso_wf, data = train_lasso)
+ 
+# koeficienty: ktoré premenné LASSO ponechalo (nula = vynechaná premenná)
+tidy(lasso_fit) |>
+  filter(term != "(Intercept)") |>
+  arrange(desc(abs(estimate))) |>
+  kable(digits = 3, caption = "Koeficienty LASSO (štandardizované prediktory)")
+ 
+# predikcie na testovacej vzorke a metriky z yardstick
+lasso_test <- augment(lasso_fit, new_data = test_lasso)   # test + stĺpec .pred
+lasso_metriky <- metric_set(rmse, mae)
+lasso_test |> lasso_metriky(truth = podiel_bev, estimate = .pred)
+pred_lasso <- lasso_test$.pred   # vektor predikcií, ide do porovnania a grafu
+```
+*Zistenie:* Krivky validačných chýb (`mae` aj `rmse`) z 10-násobnej krížovej validácie zostávajú pri nízkej až strednej penalizácii (zhruba od `1e-03` po `1e-01`) nízke a stabilné, pričom nad hodnotou `1e+00` začnú prudko rásť v dôsledku podučenia modelu. Najnižšiu validačnú chybu dosahuje penalizácia na dolnom okraji mriežky (`lasso_best$penalty = 0,001`), zatiaľ čo pravidlo jednej štandardnej chyby volí silnejšiu, no stále miernu regularizáciu (`lasso_1se$penalty ≈ 0,062`). Pri tejto penalizácii si model ponecháva najmä minuloročný podiel (`podiel_bev_lag = 4,023`), jeho záporný štvorec (`podiel_bev_lag2 = -1,203`, zachytávajúci spomalenie / zaoblenie pri veľmi vysokých podieloch), časový trend (`trend = 0,218`), interakciu príjmu s cenou elektriny (`hdp_x_elektrina = 0,103`) a mierny záporný vplyv rastu cien palív (`rast_ceny_paliva = -0,043`), kým samostatné koeficienty `log_hdp` a `cena_elektriny` stlačil presne na `0,000`; na testovacej vzorke dosahuje LASSO chybu **RMSE = 9,25 p. b.** a **MAE = 4,92 p. b.**
+
+ 
+## Porovnanie na testovacej vzorke
+
+V tejto časti porovnávame predikčnú presnosť všetkých doterajších modelov na testovacej vzorke (roky 2022–2025) a vizuálne overujeme, ako blízko sa predikcie dostávajú k skutočnému podielu BEV:
+
+* **Tabuľka chýb na teste (v p. b.):** porovnáva metriky **RMSE** (hlavná metrika, citlivejšia na veľké odchýlky) a **MAE** (priemerná absolútna chyba) naprieč naivnými základmi, lineárnymi modelmi (`Lineárny H`, `Lineárny P`) a regularizovaným modelom `LASSO`.
+* **Porovnávací graf (skutočné vs. predikované hodnoty):** zobrazuje tri najpresnejšie prístupy (`LASSO`, `Lineárny P` a `Naivný model: posledná hodnota`) voči ideálnej diagonále (`y = x`, prerušovaná čiara) – čím bližšie sú body k diagonále, tým presnejšia je predikcia.
+ 
+```{r}
+#| label: porovnanie
+porovnanie <- rbind(
+  "Naivný model: posledná hodnota" = metriky(test$podiel_bev, pred_naiv_last),
+  "Naivný model: priemer"          = metriky(test$podiel_bev, pred_naiv_mean),
+  "Lineárny H (hypotézy)"    = metriky(test$podiel_bev, pred_lm_h),
+  "Lineárny P (+ zrelosť)"   = metriky(test$podiel_bev, pred_lm_p),
+  "LASSO (lambda.1se)"       = metriky(test$podiel_bev, pred_lasso)
+) |>
+  as_tibble(rownames = "model") |>
+  arrange(RMSE)
+kable(porovnanie, digits = 2, caption = "Chyby na testovacej vzorke (p. b.)")
+```
+ 
+```{r}
+#| label: graf7-skut-pred
+predikcie <- test |>
+  select(geo, rok, podiel_bev) |>
+  mutate(`Lineárny P` = pred_lm_p, LASSO = pred_lasso,
+         `Naivný model: posledná hodnota` = pred_naiv_last) |>
+  pivot_longer(-c(geo, rok, podiel_bev), names_to = "model", values_to = "predikcia")
+ 
+ggplot(predikcie, aes(podiel_bev, predikcia)) +
+  geom_abline(linetype = "dashed") +
+  geom_point(alpha = 0.6) +
+  facet_wrap(~ model) +
+  labs(title = "Porovnanie skutočných vs. predikovaných hodnôt",
+       x = "Skutočný podiel BEV (%)", y = "Predikovaný podiel BEV (%)")
+```
+ *Zistenie:* Na testovacej vzorke (2022–2025) dosahuje najnižšiu chybu **naivný model (posledná hodnota)** (**RMSE = 5,06 p. b.**, **MAE = 3,49 p. b.**), tesne nasledovaný **Lineárnym modelom P** (**RMSE = 5,48 p. b.**, **MAE = 3,99 p. b.**), ktoré v grafe kopírujú diagonálu pomerne presne až po vysoké hodnoty okolo 50–70 %. **LASSO** (**RMSE = 9,25 p. b.**, **MAE = 4,92 p. b.**) pri vyšších skutočných podieloch (nad ~25 %) výraznejšie zaostáva a predikcie „zastropuje“ okolo ~20–25 % (v dôsledku záporného kvadratického člena a silnejšej penalizácie `lambda.1se`), zatiaľ čo **Lineárny model H** (**RMSE = 13,94 p. b.**, **MAE = 8,92 p. b.**) a **naivný priemer** (**RMSE = 17,52 p. b.**, **MAE = 12,35 p. b.**) sú na predikciu budúcich hodnôt výrazne slabšie.
+ 
+ 
+## Kontrola citlivosti: s Nórskom
+ 
+ Keďže Nórsko (`NO`) predstavuje výraznú odľahlú hodnotu s extrémne vysokým podielom elektromobilov aj špecifickou dlhodobou podporou trhu, overujeme stabilitu odhadov porovnaním dvoch vzoriek:
+
+* **Vzorka EÚ27:** základný odhad na členských štátoch Európskej únie.
+* **Vzorka EÚ27 + NO:** rovnaký model odhadnutý po pridaní Nórska, aby sme zistili, či a ako silno tento extrémny prípad ťahá koeficienty (`estimate`) a štatistickú významnosť (`p.value`) jednotlivých premenných.
+ 
+```{r}
+#| label: norsko
+# Ten istý vysvetľujúci model na celej vzorke EÚ27 a EÚ27 + NO
+lm_eu    <- lm(podiel_bev ~ log_hdp + cena_elektriny + rast_ceny_paliva + trend, data = eu)
+lm_eu_no <- lm(podiel_bev ~ log_hdp + cena_elektriny + rast_ceny_paliva + trend, data = eu_no)
+bind_rows("EÚ27" = broom::tidy(lm_eu), "EÚ27 + NO" = broom::tidy(lm_eu_no), .id = "vzorka") |>
+  select(vzorka, term, estimate, p.value) |>
+  mutate(across(where(is.numeric), ~ round(.x, 3))) |>
+  kable(caption = "Vplyv zaradenia Nórska na koeficienty")
+```
+ 
+*Zistenie:* Zaradenie Nórska (`EÚ27 + NO`) výrazne mení najmä odhad príjmu (`log_hdp`), ktorý stúpne z **7,238** na **15,752** (viac než dvojnásobok pri $p < 0{,}001$), zatiaľ čo koeficient ceny elektriny sa otočí z kladnej, štatisticky nevýznamnej hodnoty (**10,582**, $p = 0{,}118$) na výrazne zápornú (**−18,941**, $p = 0{,}058$) a vplyv rastu cien palív zostáva štatisticky nevýznamný (**−0,065** vs. **−0,053**). Potvrdzuje to, že Nórsko ako extrémny trh silno ťahá odhady premenných a jeho vylúčenie zo základnej vzorky EÚ27 je opodstatnené, aby výsledky neskresľovala jedna mimoriadna krajina.
+ 
+```{r}
+#| label: ulozenie-vysledkov
+# Uloženie výsledkov pre dashboard (dashboard nepočíta modely znova)
+saveRDS(list(
+  data = data_all, eu = eu, porovnanie = porovnanie, predikcie = predikcie,
+  koef_h = broom::tidy(lm_h, conf.int = TRUE), rok_rezu = rok_rezu,
+  datum = datum_stiahnutia
+), file.path("data", "vysledky.rds"))
+```
+ 
+# Interpretácia a odporúčanie
+
+## Odpoveď na výskumnú otázku
+
+Podiel nových elektromobilov (BEV) v krajinách EÚ vysvetľujú najmä tri veci:
+
+1. **Doterajší vývoj trhu.** Krajina, kde je už veľa elektromobilov, ich má aj ďalší rok viac. Adopcia sleduje S-krivku: najprv pomalý rast, potom rýchle zrýchlenie, keď sa z elektromobilov stane bežná vec.
+2. **Ekonomická sila krajiny.** Bohatšie krajiny (vyšší HDP na obyvateľa) majú vyšší podiel BEV.
+3. **Spoločný časový trend.** Podiel rastie vo všetkých krajinách naraz, napríklad vďaka technológii, novým modelom a pravidlám EÚ.
+
+Krátkodobé zmeny cien elektriny ani medziročný rast cien palív v krajinách EÚ27 spoľahlivý vplyv nemajú.
+
+Krajiny sa navzájom veľmi líšia. Medián sťahujú nadol menšie trhy ako Slovensko, priemer dvíhajú lídri ako Dánsko a Holandsko. Nórsko je extrémny prípad, preto ho máme len v kontrole citlivosti.
+
+## Čo sme zistili o hypotézach
+
+Hypotézy sme overovali **vysvetľujúcim modelom H** (lineárna regresia na tréningových rokoch) a **kontrolou citlivosti**, v ktorej sme vzorku EÚ27 rozšírili o Nórsko.
+
+| Hypotéza | Očakávanie | Výsledok | Prečo |
+|---|---|---|---|
+| H1: príjem | vyšší HDP → vyšší podiel BEV | **potvrdená** | koeficient `log_hdp` = 2,331, *p* < 0,001; kladný vzťah ukazuje aj graf a drží sa aj po pridaní Nórska (7,238 → 15,752) |
+| H2: cena elektriny | drahšia elektrina → nižší podiel BEV | **nepotvrdená** | koeficient = 1,372, *p* = 0,729; záporný vzťah (−18,941, *p* = 0,058) sa objaví až s Nórskom, čiže ho spôsobuje jedna odľahlá krajina |
+| H3: rast cien palív | drahšie palivá → vyšší podiel BEV | **nepotvrdená** | koeficient = 0,021, *p* = 0,358; v kontrole citlivosti je dokonca mierne záporný (−0,065 v EÚ27, −0,053 s Nórskom) |
+
+**Ako to čítať:** Príjem je jediný z testovaných faktorov, ktorý má stabilný a významný vplyv. Vzťah medzi cenou elektriny a podielom BEV, ktorý vidno v EDA, je zdanlivý: obe premenné v čase rástli, no jedna nespôsobuje druhú.
+
+## Ako dobre vieme predpovedať budúcnosť
+
+Modely sme natrénovali na starších rokoch a otestovali na rokoch **2022–2025**, ktoré nevideli. Chybu meriame v percentuálnych bodoch (p. b.).
+
+| Model | RMSE | MAE |
+|---|---|---|
+| Naivný model: posledná hodnota | **5,06** | **3,49** |
+| Lineárny model P | 5,48 | 3,99 |
+| LASSO | 9,25 | – |
+| Lineárny model H | 13,94 | – |
+| Naivný model: priemer | 17,52 | – |
+
+Najlepšie predpovedá najjednoduchší odhad: „tento rok bude podiel taký ako minulý rok“. Žiadny štatistický model ho neprekonal. Lineárny model P, ktorý obsahuje minuloročný podiel, je hneď za ním.
+
+**Prečo je to dôležité:** Výsledok potvrdzuje, že o podiele BEV rozhoduje najmä to, kde trh už je. Minuloročný podiel nesie väčšinu informácie pre krátkodobú predpoveď. Ekonomické premenné pomáhajú vysvetliť rozdiely medzi krajinami, no predpoveď na ďalší rok výrazne nezlepšia.
+
+## Odporúčanie pre Ministerstvo hospodárstva SR
+
+Slovensko je výrazne pod priemerom EÚ a stále na začiatku S-krivky. Naše výsledky ukazujú, že **drahší benzín alebo nafta motoristov k elektromobilom samy nepresunú.** Ministerstvo by sa preto malo zamerať na to, aby sa trh dostal do fázy rýchleho rastu:
+
+- **podporiť dostupnosť cenovo rozumnejších elektromobilov**, keďže príjem patrí medzi kľúčové faktory a nižšie ceny vozidiel znižujú vstupnú bariéru,
+- **rozvíjať nabíjaciu infraštruktúru**, aby elektromobil bol praktickou voľbou aj mimo veľkých miest,
+- **plánovať podporu dlhodobo a predvídateľne**, pretože adopcia sa sama posilňuje: čím viac elektromobilov jazdí, tým rýchlejšie pribúdajú ďalšie.
+ 
+# Rozdelenie práce
+ 
+| Člen | Vedie časti | Podieľa sa na | Commity (počet) |
+  |---|---|---|---|
+  | Sára Toblová | sťahovanie dát, 1–4 (otázka a teoretické východiská, dáta, upratanie, EDA) | dashboard | 8 (plnohodnotné 6) |
+  | Viktória Mráziková | 5–6 (modely, interpretácia), dashboard | EDA | … |
+ 
+  # Git
+ 
+  ```{.text}
+(sem vložte výstup príkazu git log --oneline tesne pred odovzdaním)
+```

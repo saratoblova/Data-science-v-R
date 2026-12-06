@@ -1,0 +1,386 @@
+---
+title: "Čo ženie prechod na elektromobily v EÚ"
+lang: sk
+execute:
+  echo: false
+  message: false   # bez hlášok typu `geom_smooth() using formula` v kartách
+  warning: false
+format:
+  dashboard:
+    embed-resources: true
+    theme: flatly
+    include-in-header:
+      text: |
+        <style>
+        /* Celkové pozadie dashboardu */
+        body,
+        .quarto-dashboard {
+          background-color: #f3f5ff !important;
+        }
+
+        /* Hodnotové boxy */
+        .bslib-value-box {
+          overflow: hidden;
+        }
+
+        .bslib-value-box .value-box-title {
+          font-size: clamp(0.9rem, 0.45vw + 0.75rem, 1.3rem) !important;
+          white-space: normal;
+          line-height: 1.25;
+          margin-bottom: 0.3rem;
+        }
+
+        .bslib-value-box .value-box-value {
+          font-size: clamp(1.4rem, 1.4vw + 0.8rem, 2.6rem) !important;
+          line-height: 1.2;
+          white-space: normal;
+          overflow-wrap: anywhere;
+        }
+
+        .bslib-value-box .value-box-showcase {
+          width: clamp(64px, 6vw, 110px) !important;
+        }
+
+        .bslib-value-box .value-box-showcase .bi {
+          font-size: clamp(2.2rem, 2.6vw + 1rem, 4.5rem) !important;
+        }
+
+        .bslib-value-box .value-box-area {
+          padding: 0.75rem 1rem !important;
+        }
+
+        /* Vlastné farby hodnotových boxov (celý box vrátane vnútorných vrstiev) */
+        .bslib-value-box.bg-primary,
+        .bslib-value-box.bg-primary > .card-body,
+        .bslib-value-box.bg-primary .html-fill-container,
+        .bslib-value-box.bg-primary .value-box-grid,
+        .bslib-value-box.bg-primary .value-box-area,
+        .bslib-value-box.bg-primary .value-box-showcase {
+          background-color: #061470 !important;
+          color: white !important;
+        }
+
+        .bslib-value-box.bg-danger,
+        .bslib-value-box.bg-danger > .card-body,
+        .bslib-value-box.bg-danger .html-fill-container,
+        .bslib-value-box.bg-danger .value-box-grid,
+        .bslib-value-box.bg-danger .value-box-area,
+        .bslib-value-box.bg-danger .value-box-showcase {
+          background-color: #1a298a !important;
+          color: white !important;
+        }
+
+        .bslib-value-box.bg-success,
+        .bslib-value-box.bg-success > .card-body,
+        .bslib-value-box.bg-success .html-fill-container,
+        .bslib-value-box.bg-success .value-box-grid,
+        .bslib-value-box.bg-success .value-box-area,
+        .bslib-value-box.bg-success .value-box-showcase {
+          background-color: #2d3da6 !important;
+          color: white !important;
+        }
+
+        .bslib-value-box.bg-info,
+        .bslib-value-box.bg-info > .card-body,
+        .bslib-value-box.bg-info .html-fill-container,
+        .bslib-value-box.bg-info .value-box-grid,
+        .bslib-value-box.bg-info .value-box-area,
+        .bslib-value-box.bg-info .value-box-showcase {
+          background-color: #4955a3 !important;
+          color: white !important;
+        }
+
+        .bslib-value-box.bg-primary *,
+        .bslib-value-box.bg-danger *,
+        .bslib-value-box.bg-success *,
+        .bslib-value-box.bg-info * {
+          color: white !important;
+        }
+
+        /* Tabuľka hypotéz: bez zalamovania, štýl v farbách dashboardu */
+        table.tabulka-hyp {
+          width: 100% !important;
+          font-size: clamp(0.72rem, 0.5vw + 0.4rem, 1rem) !important;
+        }
+
+        table.tabulka-hyp th,
+        table.tabulka-hyp td {
+          white-space: nowrap !important;
+          padding: 0.6rem 0.5rem !important;
+        }
+
+        table.tabulka-hyp thead th {
+          text-align: center !important;
+          background-color: #f3f5ff;
+          color: #061470;
+          border-bottom: 2px solid #061470 !important;
+        }
+
+        /* Karty, tabuľky a text */
+        .card-header {
+          white-space: normal;
+          text-align: center !important;
+          font-size: clamp(0.85rem, 0.3vw + 0.75rem, 1.05rem);
+        }
+
+        /* nadpisy kariet s grafmi: tučne kurzívou */
+        .card:has(.plotly) > .card-header {
+          font-weight: 700;
+          font-style: italic;
+        }
+
+        .card-body table {
+          font-size: clamp(0.75rem, 0.3vw + 0.65rem, 0.95rem);
+        }
+
+        .card-body .cell-output-display {
+          overflow-x: auto;
+        }
+
+        .card-body table td,
+        .card-body table th {
+          vertical-align: middle;
+        }
+
+        .card-body p {
+          font-size: clamp(0.85rem, 0.3vw + 0.75rem, 1.05rem);
+        }
+
+        /* karta "Čo model hovorí": o trošku menšie písmo */
+        .model-text .card-body p {
+          font-size: clamp(0.78rem, 0.25vw + 0.68rem, 0.95rem) !important;
+          line-height: 1.45;
+        }
+
+        @media (max-width: 991.98px) {
+          .card:has(.plotly) {
+            min-height: 380px;
+          }
+
+          .bslib-value-box {
+            min-height: 105px;
+          }
+        }
+
+        @media (max-width: 575.98px) {
+          .card:has(.plotly) {
+            min-height: 340px;
+          }
+        }
+        </style>
+---
+
+```{r}
+#| label: setup
+#| include: false
+# načítanie balíkov a uložených snímok z data/ (nič sa nesťahuje ani neprepočítava)
+library(tidyverse)
+library(knitr)
+library(DT)
+library(plotly)
+
+data_all <- read_csv(
+  file.path("data", "ev_data.csv"),
+  show_col_types = FALSE
+)
+
+v <- readRDS(file.path("data", "vysledky.rds"))
+
+posledny_rok <- max(v$eu$rok)
+eu_posl <- v$eu |> filter(rok == posledny_rok)
+sk <- eu_posl |> filter(geo == "SK")
+
+sk_poradie <- sum(eu_posl$podiel_bev > sk$podiel_bev) + 1
+top <- eu_posl |> slice_max(podiel_bev, n = 1)
+najlepsi <- v$porovnanie |> slice_min(RMSE, n = 1)
+
+cislo <- function(x, d = 1) {
+  format(
+    round(x, d),
+    nsmall = d,
+    decimal.mark = ","
+  )
+}
+
+responzivny <- function(g, tooltip = "all") {
+  ggplotly(g, tooltip = tooltip) |>
+    layout(
+      legend = list(
+        orientation = "h",
+        x = 0,
+        y = 1.02,
+        yanchor = "bottom",
+        title = list(text = "")
+      ),
+      margin = list(l = 10, r = 10, t = 30, b = 10),
+      font = list(size = 12)
+    ) |>
+    config(
+      displayModeBar = FALSE,
+      responsive = TRUE
+    )
+}
+```
+
+# Odpoveď
+
+## Row {height=20%}
+
+
+```{r}
+#| content: valuebox
+#| title: "Medián podielu BEV v EÚ27 (posl. rok)"
+list(icon = "ev-front", color = "primary",
+     value = paste0(cislo(median(eu_posl$podiel_bev)), " %"))
+```
+
+```{r}
+#| content: valuebox
+#| title: "Slovensko: podiel BEV a poradie v EÚ27"
+list(icon = "geo-alt", color = "danger",
+     value = paste0(cislo(sk$podiel_bev), " % (", sk_poradie, ". z ", nrow(eu_posl), ")"))
+```
+
+```{r}
+#| content: valuebox
+#| title: "Najvyšší podiel BEV v EÚ27"
+list(icon = "trophy", color = "success",
+     value = paste0(top$geo, ": ", cislo(top$podiel_bev), " %"))
+```
+
+## Row {height=80%}
+
+### Column {width=28%}
+
+```{r}
+#| title: "Bohatšie krajiny majú vyšší podiel elektromobilov"
+g_prijem <- eu_posl |>
+  mutate(skupina = if_else(geo == "SK", "Slovensko", "Ostatné krajiny EÚ27")) |>
+  ggplot(aes(hdp_pps, podiel_bev, label = geo, colour = skupina)) +
+  # group = 1: jedna regresná priamka cez všetky krajiny (nie zvlášť pre každú skupinu)
+  geom_smooth(aes(group = 1), method = "lm", se = TRUE, colour = "grey40", fill = "grey85") +
+  geom_point(size = 2) +
+  geom_text(size = 3, nudge_y = 1.5, show.legend = FALSE) +
+  scale_colour_manual(values = c("Slovensko" = "firebrick", "Ostatné krajiny EÚ27" = "grey30")) +
+  scale_x_log10(labels = scales::label_number(big.mark = " ")) +
+  labs(x = "HDP na obyvateľa (PPS, logaritmická mierka)",
+       y = "Podiel BEV na nových autách (%)", colour = "") +
+  theme_minimal()
+responzivny(g_prijem, tooltip = c("label", "x", "y"))
+```
+
+### Column {width=28%}
+
+```{r}
+#| title: "Podiel rastie - Slovensko rastie pomalšie ako lídri EÚ"
+# Legenda (Slovensko vs. ostatné) nahrádza pôvodný popisok pod grafom, plotly ho nezobrazuje
+g_krivka <- data_all |>
+  filter(eu27) |>
+  mutate(skupina = if_else(geo == "SK", "Slovensko", "Ostatné krajiny EÚ27")) |>
+  ggplot(aes(rok, podiel_bev, group = geo, colour = skupina, text = geo)) +
+  geom_line(data = \(d) filter(d, geo != "SK")) +
+  geom_line(data = \(d) filter(d, geo == "SK"), linewidth = 1.2) +
+  scale_colour_manual(values = c("Slovensko" = "firebrick", "Ostatné krajiny EÚ27" = "grey75")) +
+  # roky ako celé čísla (každý druhý rok), nie desatinné
+  scale_x_continuous(breaks = \(l) seq(ceiling(l[1]), floor(l[2]), by = 2)) +
+  labs(x = "Rok", y = "Podiel BEV na nových autách (%)", colour = "") +
+  theme_minimal()
+responzivny(g_krivka, tooltip = c("text", "x", "y"))
+```
+
+### Column {width=44%}
+
+```{r}
+#| title: "Hypotézy: potvrdil sa iba vplyv príjmu, ceny elektriny a palív vplyv nemajú"
+#| height: 42%
+# Lineárny model H (tréningová vzorka): koeficienty hypotéz a ich overenie
+v$koef_h |>
+  filter(term %in% c("log_hdp", "cena_elektriny", "rast_ceny_paliva")) |>
+  mutate(
+    Hypotéza = case_when(term == "log_hdp" ~ "H1: vyšší príjem → viac BEV",
+                         term == "cena_elektriny" ~ "H2: drahšia elektrina → menej BEV",
+                         term == "rast_ceny_paliva" ~ "H3: drahšie palivá → viac BEV"),
+    ocakavane = if_else(term == "cena_elektriny", -1, 1),   # očakávané znamienko koeficientu
+    Výsledok = if_else(p.value < 0.05 & sign(estimate) == ocakavane, "potvrdená", "nepotvrdená")
+  ) |>
+  select(Hypotéza, Koeficient = estimate, `p-hodnota` = p.value, Výsledok) |>
+  mutate(
+    Koeficient = vapply(Koeficient, cislo, character(1), d = 3),
+    `p-hodnota` = if_else(`p-hodnota` < 0.001, "< 0,001",
+                          vapply(`p-hodnota`, cislo, character(1), d = 3)),
+    Výsledok = if_else(Výsledok == "potvrdená", "✓ potvrdená", "✗ nepotvrdená")
+  ) |>
+  datatable(
+    rownames = FALSE,
+    class = "compact hover tabulka-hyp",
+    options = list(
+      dom = "t",          # iba tabuľka
+      ordering = FALSE,
+      paging = FALSE,
+      columnDefs = list(list(className = "dt-right", targets = c(1, 2)))
+    )
+  ) |>
+  formatStyle(
+    "Výsledok",
+    fontWeight = "bold",
+    color = styleEqual(c("✓ potvrdená", "✗ nepotvrdená"), c("#1b7f3b", "#b42318")),
+    backgroundColor = styleEqual(c("✓ potvrdená", "✗ nepotvrdená"), c("#e6f4ea", "#fdecea"))
+  )
+```
+
+::: {.card title="***Odpoveď pre ministerstvo***"}
+Podiel nových elektromobilov v EÚ rastie najmä **vďaka doterajšiemu vývoju trhu**. Kde je už elektromobilov veľa, pribúdajú rýchlejšie (S-krivka). Vyšší podiel majú aj **krajiny s vyšším príjmom**. Ceny elektriny ani palív ho po zohľadnení príjmu a času preukázateľne neovplyvňujú. Na testovacích rokoch 2022 až 2025 predpovedala podiel najpresnejšie jednoducho minuloročná hodnota.
+
+**Odporúčanie:** Slovensko je výrazne pod priemerom EÚ a stále na začiatku S-krivky. Podporu treba zamerať na rozbeh trhu: cenovo dostupné elektromobily (cielené dotácie pre domácnosti s nižším príjmom) a hustejšiu nabíjaciu sieť. Spoliehať sa na to, že drahšie palivá motoristov presvedčia samy, nestačí.
+
+Zdroj: Eurostat, dáta stiahnuté `{r} format(v$datum, "%d. %m. %Y")`.
+:::
+
+# Modely {orientation="columns"}
+
+## Column {width=40%}
+
+### Row {height=20%}
+
+```{r}
+#| content: valuebox
+#| title: "Chyba najlepšieho modelu na teste (RMSE)"
+list(icon = "bullseye", color = "info",
+     value = paste0(cislo(najlepsi$RMSE, 2), " p. b."))
+```
+
+### Row {height=45%}
+
+```{r}
+#| title: "***Porovnanie modelov na testovacej vzorke (roky po 2021), chyba v percentuálnych bodoch***"
+v$porovnanie |>
+  datatable(rownames = FALSE, colnames = c("Model", "RMSE (p. b.)", "MAE (p. b.)"),
+            class = "compact hover tabulka-hyp",   # rovnaký štýl ako tabuľka hypotéz
+            options = list(dom = "t",          # iba tabuľka, bez vyhľadávania a stránkovania
+                           ordering = FALSE,   # bez šípok zoraďovania
+                           paging = FALSE,
+                           # scrollX a autoWidth sú preč: rozdeľovali hlavičku od tela tabuľky
+                           columnDefs = list(list(className = "dt-center", targets = c(1, 2))))) |>
+  formatRound(c("RMSE", "MAE"), digits = 2)
+```
+
+### Row {height=35%}
+
+::: {.card .model-text title="***Čo model hovorí***"}
+Modely sme trénovali na rokoch do `{r} v$rok_rezu` a testovali na neskorších rokoch, ktoré nevideli. **Naivné základy** vychádzajú len z minuloročného podielu alebo historického priemeru, **Lineárny H** skúša len ekonomické faktory a čas, kým **Lineárny P** a **LASSO (pravidlo 1 SE)** pridávajú zotrvačnosť trhu (minuloročný podiel).
+
+Najmenšiu chybu má **`{r} najlepsi$model`** (RMSE `{r} cislo(najlepsi$RMSE, 2)` p. b.). Keďže zložitejšie modely ho v RMSE neprekonali, trh sa šíri hlavne vlastnou dynamikou (S‑krivkou) a ceny energií predikciu nezlepšujú. Tento výsledok nepoužívame na ďalšie prognózy, ale ako **dôkaz pre ministerstvo**, že kľúčom je rozbehnutie trhu, nie čakanie na zmenu cien palív.
+:::
+
+## Column {width=60%}
+
+```{r}
+#| title: "***Minuloročná hodnota a Lineárny P sledujú skutočnosť tesne, LASSO pri podieloch nad 25 % podhodnocuje***"
+g_modely <- ggplot(v$predikcie, aes(podiel_bev, predikcia)) +
+  geom_abline(linetype = "dashed") +   # diagonála: predikcia = skutočnosť
+  geom_point(alpha = 0.6, colour = "steelblue") +
+  facet_wrap(~ model) +
+  labs(x = "Skutočný podiel BEV (%)", y = "Predikovaný podiel BEV (%)") +
+  theme_minimal()
+responzivny(g_modely)
+```
