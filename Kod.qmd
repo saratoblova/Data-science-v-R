@@ -20,78 +20,112 @@ execute:
   warning: false
   message: false
 ---
-  
+ 
 ```{r}
 #| label: setup
 # nainštalujeme balíky
 library(tidyverse)   # dplyr (na spracovávanie dát), ggplot2 (tvorí grafy), tidyr (odstraňuje riadky s chýbajúcimi hodnotam), readr (načítanie súborov) ...
-library(glmnet)      # LASSO (výber dôležitých premenných, vyradenie nepodstatných), ridge (to isté len zníži hodnoty nepodstatných k 0)
+library(tidymodels)  # recept, model, workflow, ladenie a metriky (LASSO cez glmnet, ktorý si zavolá sám)
 library(knitr)       # kable() pre formátovanie tabuliek
 library(scales)      # formátovanie osí (percentá, čísla)
-
+ 
 theme_set(theme_minimal(base_size = 12))   # nadstavíme jednotný vzhľad grafov
-
+ 
 # načítame snímky dát z R/Data.R
 data_all <- read_csv(file.path("data", "ev_data.csv"), show_col_types = FALSE)
 zdroje   <- readRDS(file.path("data", "zdroje.rds"))
 datum_stiahnutia <- zdroje$datum
 ```
-
+ 
 # Otázka a teoretické východiská
-
+ 
 **Používateľ:** Ministerstvo hospodárstva SR, ktoré rozhoduje o podpore elektromobility a potrebuje vedieť, ktoré faktory najviac ovplyvňujú rozhodnutie ľudí kúpiť si elektromobil.
-
+ 
 **Hlavná otázka:** Aké faktory ovplyvňujú, aký podiel nových áut predaných v krajinách EÚ tvoria čisto elektrické autá?
-  
+ 
   **Doterajšie poznatky:**
-  
+ 
   - *Difúzia inovácií (Rogers, 1962).* Novú technológiu najprv prijímajú inovátori a skorí osvojitelia, ktorí sú spravidla bohatší. Podiel adopcie v čase rastie po S‑krivke: keď ho prekročí niekoľko percent, šíri sa napodobňovaním. Preto očakávame silnú závislosť od príjmu a od minuloročného podielu (zrelosť trhu).
 - *Cenová elasticita a substitúcia.* Elektromobil a auto so spaľovacím motorom sú substitúty. Drahšia elektrina zvyšuje prevádzkové náklady elektromobilu (záporná krížová väzba), drahšie palivá naopak zvyšujú náklady spaľovacieho auta (kladná krížová elasticita dopytu po elektromobiloch).
-
+ 
 **Hypotézy.**
-  
+ 
   | | Hypotéza | Premenná | Očakávané znamienko |
   |---|---|---|---|
   | H1 | Vyššie príjmy zvyšujú podiel predaných elektromobilov. | HDP na obyvateľa v PPS (log) | + |
   | H2 | Drahšia elektrina podiel predaných elektromobilov znižuje. | cena elektriny pre domácnosti, EUR/kWh | − |
-  | H3 | Rast cien pohonných hmôt podiel predaných elektromobilov zvyšuje. | medziročná zmena HICP CP0722, % | + | 
-  
+  | H3 | Rast cien pohonných hmôt podiel predaných elektromobilov zvyšuje. | medziročná zmena HICP CP0722, % | + |
+ 
   - PPS (Purchasing Power Standards – štandardy kúpnej sily): umelá menová jednotka, ktorú používa Eurostat na to, aby sa dali objektívne porovnávať cenové hladiny a reálna kúpna sila medzi rôznymi krajinami
   - HICP (Harmonised Index of Consumer Prices – harmonizovaný index spotrebiteľských cien): oficiálny európsky ukazovateľ inflácie, ktorý sleduje, ako sa menia ceny tovarov a služieb pre domácnosti v krajinách EÚ
   - CP0722: konkrétna kategória v tomto indexe, ktorá zahŕňa palivá a mazivá pre osobné dopravné prostriedky (teda v praxi hlavne benzín a naftu na čerpacích staniciach)
-  
-  # Dáta z API
+ 
+# Dáta z API
 
-Všetky dáta pochádzajú z **Eurostat API** cez balík `eurostat`. Sťahovanie robí samostatný skript `R/Data.R`, ktorý uloží snímku `data/ev_data_<dátum>.csv`. Táto správa pracuje iba so snímkou, takže sa vyrenderuje aj bez internetu.
 
-| Kód | Obsah | Výber | Frekvencia |
-  |---|---|---|---|
-  | `road_eqr_carpda` | nové osobné autá podľa pohonu | `unit = NR`, `mot_nrg` = TOTAL, ELC, ELC_PET_PI, ELC_DIE_PI | ročne |
-  | `nrg_pc_204` | ceny elektriny pre domácnosti | pásmo DC (2 500–4 999 kWh), všetky dane, EUR/kWh | polročne → ročný priemer |
-  | `nama_10_pc` | HDP na obyvateľa | `B1GQ`, `CP_PPS_EU27_2020_HAB` | ročne |
-  | `prc_hicp_aind` | HICP – palivá a mazivá | `coicop = CP0722`, `INX_A_AVG` (2015 = 100) | ročne |
-  
-  **Dátum stiahnutia:** `r format(datum_stiahnutia, "%d. %m. %Y")`.
+**Zdroj:** všetky dáta pochádzajú z **Eurostatu** (štatistický úrad EÚ), ktorý ich poskytuje cez verejné API zadarmo a bez registrácie. K API pristupujeme cez balík `eurostat` (funkcia `get_eurostat()`). Sťahovanie robí samostatný skript `R/Data.R`, ktorý sa spúšťa iba raz (potrebuje internet) a uloží tri súbory:
+
+- `data/ev_data_<dátum>.csv`: snímka spojených dát s dátumom stiahnutia v názve (archív),
+- `data/ev_data.csv`: tie isté dáta pod stálym názvom, ktorý načítava táto správa,
+- `data/zdroje.rds`: upravené jednotlivé datasety, kontrola kľúčov pred spojením a dátum stiahnutia.
+
+Táto správa pracuje iba so snímkou, takže sa vyrenderuje aj bez internetu a výsledky sa nemenia, keď Eurostat dáta aktualizuje.
+
+**Použité datasety (4):**
+
+| Kód datasetu | Obsah | Výber z datasetu | Frekvencia | Premenná v modeli |
+|---|---|---|---|---|
+| `road_eqr_carpda` | nové osobné autá podľa druhu pohonu | `unit = NR`, `mot_nrg` = TOTAL, ELC, ELC_PET_PI, ELC_DIE_PI | ročne | `podiel_bev` (cieľová) |
+| `nrg_pc_204` | ceny elektriny pre domácnosti | pásmo DC (2 500–4 999 kWh/rok), všetky dane (`I_TAX`), EUR/kWh | polročne → ročný priemer | `cena_elektriny` (H2) |
+| `nama_10_pc` | HDP na obyvateľa | `na_item = B1GQ`, `unit = CP_PPS_EU27_2020_HAB` | ročne | `log_hdp` (H1) |
+| `prc_hicp_aind` | HICP – palivá a mazivá | `coicop = CP0722`, `unit = INX_A_AVG` (2015 = 100) | ročne | `rast_ceny_paliva` (H3) |
+
+**Krajiny:** EÚ27 a pre porovnanie Nórsko, Island a Švajčiarsko (Eurostat používa pre Grécko kód `EL`, nie `GR`).
+
+**Dátum stiahnutia:** `r format(datum_stiahnutia, "%d. %m. %Y")`.
 
 ```{r}
 #| label: stiahnutie
 #| eval: false
+# Tento blok sa pri renderovaní NESPÚŠŤA (eval: false), dáta sa sťahujú raz:
 source(file.path("R", "Data.R"))
 ```
 
- - spojenie prebieha cez kľúč **geo + rok** 
- - prvé tri datasety sa spájajú cez `inner_join` (v spoločnej tabuľke ostanú iba tie kombinácie geo + rok, ktoré existujú vo všetkých spájaných tabuľkách naraz)
- - index palív cez `left_join`, aby jeho chýbanie nevyradilo krajinu (doplní sa NA)
+## Spojenie cez kľúč geo + rok
 
+Každý dataset sme najprv upravili tak, aby mal **jeden riadok = jedna krajina v jednom roku** (napr. polročné ceny elektriny sme spriemerovali na ročné). Potom ich spájame cez kľúč **`geo` (kód krajiny) + `rok`**:
+
+- prvé tri datasety (autá, elektrina, HDP) spájame cez `inner_join`: v spoločnej tabuľke ostanú iba tie kombinácie geo + rok, ktoré existujú vo všetkých troch naraz,
+- index cien palív pripájame cez `left_join`, aby jeho chýbanie nevyradilo krajinu (doplní sa NA).
+
+Skript pred spojením aj po ňom kontroluje, že kľúč geo + rok je jedinečný (žiadne duplicitné riadky); podrobná kontrola je v kapitole Upratanie.
+
+```{r}
+#| label: spojenie-prehlad
+# Koľko riadkov mal každý dataset a koľko ich ostalo po spojení
+zdroje$kontrola_pred |>
+  select(dataset, riadky, krajiny, rok_od, rok_do) |>
+  bind_rows(tibble(dataset = "spojená tabuľka",
+                   riadky  = nrow(data_all),
+                   krajiny = n_distinct(data_all$geo),
+                   rok_od  = min(data_all$rok),
+                   rok_do  = max(data_all$rok))) |>
+  kable(caption = "Počet riadkov jednotlivých datasetov a spojenej tabuľky")
+```
+
+## Počet pozorovaní
+
+Po spojení má tabuľka `r nrow(data_all)` riadkov (krajina-rokov) za `r n_distinct(data_all$geo)` krajín. Po uprataní (odstránenie riadkov s chýbajúcimi hodnotami a prvého roku každej krajiny, ktorý nemá minuloročný podiel) ostane v hlavnej vzorke **EÚ27 324 pozorovaní** za 27 krajín v rokoch 2014–2025 (podrobne v časti Výber vzorky). To je viac ako požadované minimum 100 pozorovaní.
+ 
 # Upratanie
-
+ 
 ## Kontrola kľúčov pred spojením a po ňom
-
+ 
 ```{r}
 #| label: kluce
 # pred spojením: počet riadkov, krajín, rozsah rokov a duplicitné kľúče v každom zdroji
 kable(zdroje$kontrola_pred, caption = "Kľúče (geo, rok) pred spojením")
-
+ 
 # po spojení: rovnaká kontrola na spojenej tabuľke
 data_all |>
   summarise(riadky = n(), krajiny = n_distinct(geo),
@@ -99,24 +133,24 @@ data_all |>
             duplicitne_kluce = sum(duplicated(paste(geo, rok)))) |>
   kable(caption = "Kľúče po spojení")
 ```
-
+ 
 ```{r}
 #| label: chybajuce-krajiny
 # Ktoré krajiny vypadli pri spojení (sú v autách, ale nie v spojenej tabuľke)?
 setdiff(unique(zdroje$auta$geo), unique(data_all$geo))
 ```
-
+ 
 ## Typy stĺpcov a tidy formát
-
+ 
 Každý riadok je jedna krajina v jednom roku, každý stĺpec jedna premenná. `geo` je text (kód krajiny), `rok` celé číslo, ostatné premenné sú čísla.
-
+ 
 ```{r}
 #| label: typy
 glimpse(data_all)   # kontrola typov stĺpcov
 ```
-
+ 
 ## Chýbajúce hodnoty
-
+ 
 ```{r}
 #| label: na
 # Počet chýbajúcich hodnôt v každom stĺpci
@@ -125,21 +159,21 @@ data_all |>
   pivot_longer(everything(), names_to = "premenna", values_to = "chyba") |>
   filter(chyba > 0) |>
   kable(caption = "Chýbajúce hodnoty podľa premennej")
-
+ 
 # Kde chýbajú: krajiny s chýbajúcim podielom BEV
 data_all |> filter(is.na(podiel_bev)) |> count(geo, name = "rokov_bez_BEV") |> kable()
 ```
-
-*Interpretácia:* 
-Chýbajúce hodnoty v premenných modelu sú minimálne. 
-Cieľová premenná `podiel_bev` (spolu s `nove_bev`) chýba iba v 4 pozorovaniach, pričom všetky sa týkajú výlučne Islandu (IS). 
-Najčastejšie chýba `podiel_phev` (135 pozorovaní), túto premennú však v modeloch nepoužívame. 
+ 
+*Interpretácia:*
+Chýbajúce hodnoty v premenných modelu sú minimálne.
+Cieľová premenná `podiel_bev` (spolu s `nove_bev`) chýba iba v 4 pozorovaniach, pričom všetky sa týkajú výlučne Islandu (IS).
+Najčastejšie chýba `podiel_phev` (135 pozorovaní), túto premennú však v modeloch nepoužívame.
 Riadky s chýbajúcou cieľovou premennou (aj prvý rok každej krajiny bez minuloročnej hodnoty `podiel_bev_lag`) odstraňujeme `drop_na`, lebo hodnotu cieľovej premennej nemožno spoľahlivo doplniť. Island zároveň nepatrí do hlavnej vzorky EÚ27.
-
+ 
 ## Výber vzorky: EÚ27 a Nórsko
-
+ 
 Hlavná analýza beží na **EÚ27**, lebo otázka sa týka EÚ a Nórsko má extrémny podiel (okolo 90 % v posledných rokoch). Výsledok s Nórskom ukazujeme ako kontrolu citlivosti v kapitole 5.
-
+ 
 ```{r}
 #| label: vzorka
 # minuloročný podiel BEV v tej istej krajine (lag v rámci krajiny)
@@ -150,15 +184,15 @@ data_all <- data_all |>
   ungroup() |>
   mutate(log_hdp = log(hdp_pps),        # logaritmus príjmu (klesajúci výnos)
          trend   = rok - min(rok))      # časový trend
-
+ 
 premenne_modelu <- c("podiel_bev", "podiel_bev_lag", "log_hdp",
                      "cena_elektriny", "rast_ceny_paliva")
-
+ 
 # hlavná vzorka EÚ27
 eu <- data_all |> filter(eu27) |> drop_na(all_of(premenne_modelu))
 # vzorka s Nórskom (kontrola citlivosti)
 eu_no <- data_all |> filter(eu27 | geo == "NO") |> drop_na(all_of(premenne_modelu))
-
+ 
 tibble(vzorka = c("EÚ27", "EÚ27 + Nórsko"),
        pozorovania = c(nrow(eu), nrow(eu_no)),
        krajiny = c(n_distinct(eu$geo), n_distinct(eu_no$geo)),
@@ -167,10 +201,10 @@ tibble(vzorka = c("EÚ27", "EÚ27 + Nórsko"),
   kable(caption = "Veľkosť vzorky po uprataní (minimum je 100 pozorovaní)")
 ```
 *Interpretácia:* Pripravili sme modelové premenné (minuloročný podiel BEV `podiel_bev_lag`, logaritmus HDP a časový trend), vyčistili neúplné riadky v kľúčových premenných a vytvorili dve vzorky: hlavnú pre EÚ27 a kontrolnú EÚ27 + Nórsko. Po uprataní máme v hlavnej vzorke EÚ27 spolu 324 pozorovaní za 27 krajín v rokoch 2014–2025 (a pri pridaní Nórska 336 pozorovaní za 28 krajín v rovnakom období). Oba súbory výrazne presahujú minimum 100 pozorovaní a Nórsko pridáva 12 pozorovaní navyše na kontrolu citlivosti.
-
-
+ 
+ 
 # EDA
-
+ 
 ```{r}
 #| label: graf1-vyvoj
 #| fig-cap: "Podiel BEV rastie od roku 2020 vo väčšine krajín prudko"
@@ -184,9 +218,9 @@ data_all |>
   labs(title = "Podiel elektromobilov rastie po S-krivke, Nórsko je ďaleko vpredu",
        x = "Rok", y = "Podiel BEV na nových autách (%)", colour = "Krajina")
 ```
-
+ 
 *Zistenie:* Podiel nových elektromobilov (BEV) rastie vo väčšine krajín najmä od obdobia okolo roku 2019–2020 a krivky majú nábeh po S-krivke v súlade s Rogersovou teóriou difúzie inovácií. Nórsko (NO) je výrazná odľahlá hodnota ďaleko pred ostatnými krajinami. Začína už okolo 5–10 % a v roku 2025 sa blíži k ~95 %, zatiaľ čo Dánsko (DK) prudko vystrelilo nad ~65 % a Holandsko (NL) sa drží okolo ~40 %. Slovensko (SK) rastie veľmi pomaly a v roku 2025 zostáva nízko pod 10 % (podobne ako viaceré ďalšie krajiny v spodnej časti grafu).
-
+ 
 ```{r}
 #| label: graf2-rozdelenie
 eu |>
@@ -209,14 +243,14 @@ eu |>
     colour = ""
   )
 ```
-
+ 
 *Zistenie:* Medián aj priemer podielu BEV v krajinách EÚ27 začínali v rokoch 2014–2017 takmer na nule a výraznejšie začali rásť od roku 2020. Priemer (červená čiara) je v každom roku citeľne vyšší než medián (modré stĺpce) a rozdiel medzi nimi sa postupne zväčšuje. Kým v roku 2025 dosahuje typická krajina (medián) zhruba 10 %, priemer EÚ27 je až okolo 18 %. Potvrdzuje to pravostranné zošikmenie dát, kde niekoľko vyspelých trhov výrazne ťahá priemer nahor. Zaujímavým detailom je aj mierny pokles mediánu v roku 2024 (z ~9 % na ~7 %) pri súčasnom raste priemeru na 15 %, čo naznačuje dočasné spomalenie v časti krajín EÚ, kým lídri ďalej rástli.
-
+ 
 ```{r}
 #| label: graf3-prijem
 #| fig-cap: "H1: Vyššie príjmy zvyšujú podiel predaných elektromobilov."
 posledny_rok <- max(eu$rok)
-
+ 
 eu |>
   filter(rok == posledny_rok) |>
   mutate(skupina = case_when(
@@ -241,37 +275,40 @@ eu |>
     colour = ""
   )
 ```
-
+ 
 *Zistenie:* Graf potvrdzuje hypotézu H1 – medzi HDP na obyvateľa (v PPS) a podielom nových elektromobilov (BEV) je v roku 2025 zreteľný kladný vzťah (stúpajúca regresná priamka): krajiny s nižším príjmom na obyvateľa (napr. BG, EL, LV, SK, HR, RO, HU, PL, CZ) majú podiel BEV nízko (zväčša pod 10 %), zatiaľ čo bohatšie štáty dosahujú podstatne vyššie podiely. Zároveň vidno výrazné odchýlky od priamky, ktoré ukazujú, že samotný príjem nevysvetľuje všetko – napríklad Dánsko (DK) má s podielom okolo 67 % výrazne viac elektromobilov, než by zodpovedalo len jeho HDP (podobne nad trendom sú NL, FI, MT, SE, BE či PT), kým Írsko (IE) a Luxembursko (LU) majú pri extrémne vysokom HDP na obyvateľa relatívne mierny podiel BEV (okolo 18 % a 26 %), čo čiastočne súvisí aj so štatistickým skreslením ich HDP na obyvateľa.
-
+ 
 ```{r}
 #| label: graf4-elektrina
-#| fig-cap: "H2: cena elektriny a podiel BEV"
+#| fig-cap: "H2: Drahšia elektrina podiel predaných elektromobilov znižuje."
 # Graf 4: vzťah ceny elektriny a podielu BEV, farba = rok
 ggplot(eu, aes(cena_elektriny, podiel_bev, colour = rok)) +
   geom_point(alpha = 0.7) +
   geom_smooth(method = "lm", colour = "black", se = FALSE) +
-  scale_colour_viridis_c() +
-  labs(title = "Vzťah ceny elektriny a podielu BEV je slabý a mieša sa s časom",
+  scale_colour_viridis_c(
+    breaks = seq(min(eu$rok), max(eu$rok), by = 2),
+    labels = scales::label_number(accuracy = 1, big.mark = "")
+  ) +
+  labs(title = "Vzťah ceny elektriny a podielu BEV",
        x = "Cena elektriny pre domácnosti (EUR/kWh, s daňami)",
        y = "Podiel BEV (%)", colour = "Rok")
 ```
-
-*Zistenie:* (doplniť – pozor, v rokoch 2022–2023 rástla cena elektriny aj podiel BEV naraz, takže jednoduchá korelácia môže byť kladná; preto v modeli kontrolujeme čas.)
+ 
+*Zistenie:* Hypotézu H2 (že drahšia elektrina znižuje podiel predaných elektromobilov) sa na základe exploratívnej analýzy nepotvrdilo. Surová korelácia je síce mierne kladná, no ide len o zdanlivý vzťah spôsobený časovým trendom (v rokoch 2022–2025 rástli súčasne ceny energií aj adopcia BEV), zatiaľ čo v rámci toho istého roka je vplyv ceny elektriny veľmi slabý a prekrytý inými faktormi, ako sú životná úroveň či dotačná politika. Staršie pozorovania (tmavé body, 2014–2018) mali nízke ceny elektriny aj takmer nulový podiel BEV, zatiaľ čo v rokoch 2022–2025 (zelené a žlté body) vzrástli súčasne ceny energií aj adopcia elektromobilov.
 
 ```{r}
 #| label: graf5-palivo
-#| fig-cap: "H3: rast cien palív a podiel BEV"
+#| fig-cap: "H3: Rast cien pohonných hmôt podiel predaných elektromobilov zvyšuje."
 # Graf 5: medziročný rast cien palív vs. podiel BEV
 ggplot(eu, aes(rast_ceny_paliva, podiel_bev)) +
   geom_point(alpha = 0.6, colour = "darkorange") +
   geom_smooth(method = "lm", colour = "black") +
-  labs(title = "Rok s drahšími palivami nemusí hneď priniesť viac elektromobilov",
+  labs(title = "Vzťah medzi medziročnou zmenou cien palív (v %) a podielom nových elektromobilov (BEV) (v %)",
        x = "Medziročná zmena cien palív (HICP CP0722, %)", y = "Podiel BEV (%)")
 ```
-
-*Zistenie:* DOPÍSAŤ
-
+ 
+*Zistenie:* Graf nepotvrdzuje silný okamžitý vplyv cien pohonných hmôt na predaj elektromobilov (hypotéza H3) – regresná priamka je takmer vodorovná a dáta sú silno rozptýlené. Najvyššie podiely BEV (30–67 %) sa dokonca vyskytujú v obdobiach, keď ceny palív stagnovali alebo mierne klesali (okolo −10 % až 0 %), zatiaľ čo v rokoch prudkého zdražovania palív (+20 % až +40 %) zostávala väčšina krajín pod 20 %, čo naznačuje, že trh s elektromobilmi reaguje skôr s časovým oneskorením a pod vplyvom dlhodobejších faktorov (príjem, dotácie, ponuka modelov) než na krátkodobé výkyvy cien na čerpacích staniciach.
+ 
 ```{r}
 #| label: graf6-lag
 #| fig-cap: "Zrelosť trhu: minuloročný podiel predpovedá tohtoročný"
@@ -279,16 +316,24 @@ ggplot(eu, aes(rast_ceny_paliva, podiel_bev)) +
 ggplot(eu, aes(podiel_bev_lag, podiel_bev)) +
   geom_abline(linetype = "dashed", colour = "grey50") +   # čiara "bez zmeny"
   geom_point(alpha = 0.6) +
-  labs(title = "Tohtoročný podiel BEV je takmer vždy nad minuloročným",
+  labs(title = "Vzťah tohotoročného podielu BEV s minuloročným (v %)",
        x = "Podiel BEV v minulom roku (%)", y = "Podiel BEV tento rok (%)")
 ```
-
-*Zistenie:* DOPÍSAŤ
-
+ 
+*Zistenie:* Graf (založený na rokoch 2015–2025, keďže pre rok 2014 nie je k dispozícii minuloročná hodnota) ukazuje veľmi silný kladný vzťah medzi minuloročným a tohtoročným podielom BEV. Body tesne kopírujú priamku rastu a väčšina z nich leží nad prerušovanou diagonálou (y = x). To znamená, že tohtoročný podiel je takmer vždy vyšší než minuloročný, čo potvrdzuje kumulatívny charakter adopcie elektromobilov a vysokú predikčnú silu minuloročného podielu (zrelosti trhu). Zároveň vidno, že pri vyšších úrovniach (nad ~15–20 %) sa niektoré pozorovania od diagonály odkláňajú výraznejšie, čo odráža akceleráciu rastu v rozbiehajúcich sa trhoch aj občasné medziročné spomalenia či poklesy (body pod diagonálou).
+ 
 ```{r}
 #| label: korelacie
 # Korelačná matica premenných modelu
 eu |> select(all_of(premenne_modelu), trend) |> cor() |> round(2) |> kable()
 ```
 
-**Závery z EDA pre výber modelu.** DOPÍSAŤ!!!
+**Závery z EDA pre výber modelu.**
+
+* **Silná zotrvačnosť a S-krivka:** podiel BEV rastie v čase (najmä od roku 2020) kumulatívne a minuloročný podiel (`podiel_bev_lag`) má k tohtoročnému veľmi blízko, preto je zrelosť trhu kľúčovým prediktorom a oplatí sa zohľadniť aj možné nelinearity (napr. kvadratický člen).
+* **Výrazná heterogenita a šikmé rozdelenie:** rozdelenie je silno pravostranne zošikmené, priemer ťahajú nahor vyspelé trhy (napr. DK, NL) a Nórsko je extrémnou odľahlou hodnotou – preto má zmysel overiť citlivosť na vzorke s Nórskom a sledovať metriky citlivé na väčšie chyby (RMSE) popri MAE.
+* **Príjem vs. cenové premenné:** HDP na obyvateľa (PPS) má jasný kladný vzťah s adopciou BEV, zatiaľ čo pri cene elektriny a medziročnej zmene cien palív je priamy vzťah slabý alebo skreslený časovým trendom; modely preto musia kontrolovať čas (`trend`) a zohľadniť možné interakcie či nepodstatné premenné.
+* **Potreba regularizácie a správneho delenia:** keďže pracujeme s panelovými dátami v čase a širším okruhom premenných (vrátane nelinearity a interakcie), je vhodné použiť chronologické delenie na tréning a test a porovnať lineárne modely s regularizovaným modelom (LASSO s krížovou validáciou) proti naivným základom.
+ 
+ 
+ 
